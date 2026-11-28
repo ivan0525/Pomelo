@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_toggle_short">切换连接</string>
+    <string name="shortcut_toggle_long">切换代理连接</string>
+    <string name="shortcut_scan_short">扫描二维码</string>
+    <string name="shortcut_scan_long">扫描二维码导入</string>
+</resources>

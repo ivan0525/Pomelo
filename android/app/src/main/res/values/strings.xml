@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_toggle_short">Toggle VPN</string>
+    <string name="shortcut_toggle_long">Toggle VPN Connection</string>
+    <string name="shortcut_scan_short">Scan QR</string>
+    <string name="shortcut_scan_long">Scan QR Code</string>
+</resources>

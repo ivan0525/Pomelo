@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="toggle_vpn"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_toggle"
+        android:shortcutShortLabel="@string/shortcut_toggle_short"
+        android:shortcutLongLabel="@string/shortcut_toggle_long">
+        <intent
+            android:action="com.pomelo.pomelo.shortcut.TOGGLE_VPN"
+            android:targetPackage="com.pomelo.pomelo"
+            android:targetClass="com.pomelo.pomelo.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="scan_qr"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_scan"
+        android:shortcutShortLabel="@string/shortcut_scan_short"
+        android:shortcutLongLabel="@string/shortcut_scan_long">
+        <intent
+            android:action="com.pomelo.pomelo.shortcut.SCAN_QR"
+            android:targetPackage="com.pomelo.pomelo"
+            android:targetClass="com.pomelo.pomelo.MainActivity" />
+    </shortcut>
+</shortcuts>

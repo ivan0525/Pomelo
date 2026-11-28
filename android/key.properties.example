@@ -1,0 +1,7 @@
+# 复制本文件为 android/key.properties 并填入你自己的正式签名信息
+# 注意：android/key.properties 已被 .gitignore 忽略，切勿提交到代码仓库
+
+storePassword=your_store_password
+keyPassword=your_key_password
+keyAlias=pomelo
+storeFile=/Users/zhuangyufeng/pomelo-release.jks

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pomelo Privacy Policy / 隐私政策</title>
+  <style>
+    :root {
+      --bg: #fcfaf4;
+      --card: #ffffff;
+      --text: #2d2a24;
+      --muted: #6c6659;
+      --border: #ebe4d5;
+      --accent: #b88412;
+      --accent-bg: #fff4d6;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #151412;
+        --card: #1e1c18;
+        --text: #f3efe6;
+        --muted: #a69e8e;
+        --border: #2f2c25;
+        --accent: #f3c44e;
+        --accent-bg: rgba(243, 196, 78, 0.14);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 32px 16px 64px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.7;
+    }
+    main {
+      max-width: 780px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px 28px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: var(--accent-bg);
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+    h1 { margin: 0 0 8px; font-size: 26px; }
+    h2 { margin: 28px 0 10px; font-size: 19px; }
+    h3 { margin: 20px 0 8px; font-size: 16px; }
+    p, li { color: var(--muted); font-size: 15px; }
+    strong { color: var(--text); }
+    code {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 13px;
+      color: var(--text);
+    }
+    hr {
+      border: none;
+      border-top: 1px solid var(--border);
+      margin: 32px 0;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <main>
+    <span class="badge">Pomelo · Privacy Policy / 隐私政策</span>
+    <h1>Pomelo 隐私政策 &amp; Privacy Policy</h1>
+    <p><strong>生效日期 / Effective Date:</strong> 2026-11-28 &nbsp;|&nbsp;
+       <strong>开源仓库 / GitHub:</strong> <a href="https://github.com/ivan0525/Pomelo">github.com/ivan0525/Pomelo</a></p>
+
+    <h2>简体中文</h2>
+    <p>Pomelo（下称“本应用”）是一款基于 Mihomo 内核的开源网络代理客户端工具。我们高度重视您的隐私与数据安全。</p>
+
+    <h3>1. 不收集任何个人数据</h3>
+    <ul>
+      <li>本应用<strong>不收集、不记录、不上传、不共享或出售</strong>您的浏览历史、DNS 查询、流量内容、订阅链接、服务器凭据或任何可识别个人身份的信息。</li>
+      <li>您的订阅配置、节点信息及偏好设置<strong>仅保存在设备本地存储中</strong>，删除订阅或卸载应用即彻底清除。</li>
+      <li>本应用不含任何广告或第三方统计埋点 SDK。</li>
+    </ul>
+
+    <h3>2. 权限与核心服务说明</h3>
+    <ul>
+      <li><code>android.net.VpnService</code>：本应用的核心能力，仅用于在本地建立 TUN 加密隧道并转发流量至您自行配置的目标服务器；本应用不提供或托管任何代理节点。</li>
+      <li><code>FOREGROUND_SERVICE_SPECIAL_USE</code>：用于在开启连接时保持 VPN 服务稳定运行，并在通知栏展示连接状态。</li>
+      <li><code>QUERY_ALL_PACKAGES</code>：仅在设备本地用于「分应用代理（Split Tunneling）」列表展示与黑白名单过滤，已安装应用信息绝不上传或传输到外部服务器。</li>
+      <li><code>CAMERA</code>：可选权限，仅在您点击扫描二维码导入配置时使用，所有二维码识别均在本地完成，不保存也不上传图像。</li>
+      <li><strong>版本检查</strong>：Google Play 版通过系统内建 Google Play In-App Updates 接口检查更新；GitHub 直装版仅请求 <code>api.github.com/repos/ivan0525/Pomelo/releases/latest</code> 读取公开的版本号与安装包链接，不上传任何设备识别码。</li>
+    </ul>
+
+    <h3>3. 联系我们</h3>
+    <p>如有隐私相关疑问，请前往 <a href="https://github.com/ivan0525/Pomelo/issues">GitHub Issues</a> 提交反馈。</p>
+
+    <hr />
+
+    <h2>English</h2>
+    <p>Pomelo ("the App") is an open-source client-side proxy configuration tool powered by the Mihomo core.</p>
+
+    <h3>1. Zero Personal Data Collection</h3>
+    <ul>
+      <li>Pomelo <strong>does not collect, log, upload, sell, or share</strong> your browsing history, DNS queries, traffic payload, subscription URLs, server credentials, or any personally identifiable information.</li>
+      <li>All imported profiles, nodes, and settings remain <strong>strictly on your device's local storage</strong>.</li>
+      <li>The App contains <strong>no advertisements</strong> and <strong>no third-party analytics or tracking SDKs</strong>.</li>
+    </ul>
+
+    <h3>2. Permissions &amp; Services</h3>
+    <ul>
+      <li><code>android.net.VpnService</code>: Core functionality used locally to create a TUN tunnel routing traffic according to user-supplied proxy configurations. Pomelo does not operate or bundle proxy servers.</li>
+      <li><code>FOREGROUND_SERVICE_SPECIAL_USE</code>: Keeps the active VPN tunnel running reliably and displays a persistent status notification while connected.</li>
+      <li><code>QUERY_ALL_PACKAGES</code>: Used strictly on-device for the <strong>Per-App Proxy (Split Tunneling)</strong> feature so you can select which apps use or bypass the VPN. App lists are never sent off your device.</li>
+      <li><code>CAMERA</code>: Optional permission triggered only when scanning QR codes to import configurations locally. No images are stored or transmitted.</li>
+      <li><strong>App Updates</strong>: Play Store builds use Google Play In-App Updates; direct GitHub builds query public release metadata from <code>api.github.com/repos/ivan0525/Pomelo/releases/latest</code> with no device identifiers.</li>
+    </ul>
+
+    <h3>3. Contact</h3>
+    <p>Questions about this policy can be submitted via <a href="https://github.com/ivan0525/Pomelo/issues">GitHub Issues</a>.</p>
+  </main>
+</body>
+</html>
