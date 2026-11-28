@@ -784,6 +784,25 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
     return connect();
   }
 
+  Future<void> _ensureBundledGeoAssets(Directory homeDir) async {
+    for (final fileName in const ['geoip.metadb', 'geosite.dat']) {
+      final target = File(p.join(homeDir.path, fileName));
+      if (await target.exists() && await target.length() > 0) continue;
+      try {
+        final data = await rootBundle.load('assets/geo/$fileName');
+        final bytes = data.buffer.asUint8List(
+          data.offsetInBytes,
+          data.lengthInBytes,
+        );
+        final tmp = File('${target.path}.tmp');
+        await tmp.writeAsBytes(bytes, flush: true);
+        await tmp.rename(target.path);
+      } catch (_) {
+        // Fall back to mihomo auto-download if bundled asset is unavailable
+      }
+    }
+  }
+
   Future<String> connect() async {
     final profile = _ref.read(profilesProvider).activeProfile;
     if (profile == null) {
@@ -809,6 +828,7 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
 
       final sharedDir = await bridge.getSharedContainerDir();
       final homeDir = await storage.resolveHomeDir(sharedContainerDir: sharedDir);
+      await _ensureBundledGeoAssets(homeDir);
       final rawFile = File(profile.filePath);
       if (!await rawFile.exists()) {
         state = state.copyWith(vpnStatus: VpnStatus.disconnected);
