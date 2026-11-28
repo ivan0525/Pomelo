@@ -178,3 +178,69 @@ func TestStartControllerAndStop(t *testing.T) {
 		t.Fatalf("expected IsRunning() == false after Stop")
 	}
 }
+
+func TestValidateOptimizedRuntimeConfigWithBundledGeo(t *testing.T) {
+	tmpDir := t.TempDir()
+	for _, name := range []string{"geoip.metadb", "geosite.dat"} {
+		data, err := os.ReadFile(filepath.Join("..", "assets", "geo", name))
+		if err != nil {
+			t.Fatalf("read bundled %s: %v", name, err)
+		}
+		if err := os.WriteFile(filepath.Join(tmpDir, name), data, 0o600); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+	}
+
+	optimizedCfg := `
+mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: info
+tcp-concurrent: true
+find-process-mode: off
+geodata-loader: standard
+profile:
+  store-selected: true
+  store-fake-ip: true
+dns:
+  enable: true
+  cache-algorithm: arc
+  ipv6: false
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  respect-rules: true
+  default-nameserver:
+    - 223.5.5.5
+  proxy-server-nameserver:
+    - 223.5.5.5
+  nameserver:
+    - 223.5.5.5
+proxies:
+  - name: "test-ss"
+    type: ss
+    server: 127.0.0.1
+    port: 1080
+    cipher: aes-128-gcm
+    password: "secret"
+proxy-groups:
+  - name: "Proxy"
+    type: select
+    proxies:
+      - "test-ss"
+      - DIRECT
+rules:
+  - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
+  - DOMAIN-SUFFIX,cn,DIRECT
+  - GEOSITE,cn,DIRECT
+  - GEOSITE,geolocation-!cn,Proxy
+  - GEOIP,CN,DIRECT
+  - MATCH,Proxy
+`
+	cfgPath := filepath.Join(tmpDir, "runtime.yaml")
+	if err := os.WriteFile(cfgPath, []byte(optimizedCfg), 0o600); err != nil {
+		t.Fatalf("write optimized config: %v", err)
+	}
+	if errMsg := ValidateConfig(tmpDir, cfgPath); errMsg != "" {
+		t.Fatalf("expected optimized runtime config to validate with bundled geo assets, got: %s", errMsg)
+	}
+}

@@ -24,8 +24,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
   bool? _batteryWhitelisted;
   bool _updatingGeo = false;
   bool _checkingUpdate = false;
-  String _appVersionName = '1.0.0';
-  String _appVersionLabel = 'v1.0.0';
+  String _appVersionName = '1.0.2';
+  String _appVersionLabel = 'v1.0.2';
 
   @override
   void initState() {
@@ -41,7 +41,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
       if (info != null && mounted) {
         setState(() {
           _appVersionName = info.versionName;
-          _appVersionLabel = 'v${info.versionName} (${info.versionCode})';
+          _appVersionLabel = 'v${info.versionName}';
         });
       }
     } catch (_) {}

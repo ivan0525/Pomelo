@@ -863,6 +863,7 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
           controllerSecret: secret,
           tunEnabled: settings.tunEnabled,
           bypassLan: settings.bypassLan,
+          ipv6Enabled: settings.ipv6Enabled,
           perAppMode: settings.perAppMode,
           perAppPackages: settings.perAppPackages,
           mixedPort: effectiveMixedPort,

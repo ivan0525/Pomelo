@@ -72,6 +72,8 @@ void main() {
       expect(parsed['secret'], 'random-strong-secret');
       expect(parsed['allow-lan'], isFalse);
       expect(parsed['mode'], 'rule');
+      expect(parsed['tcp-concurrent'], isTrue);
+      expect(parsed['find-process-mode'], 'off');
       expect(parsed['geodata-loader'], 'memconservative');
       expect(parsed['geodata-mode'], isFalse);
       expect(parsed['profile']['store-selected'], isTrue);
@@ -79,12 +81,17 @@ void main() {
       expect(parsed['tun']['stack'], 'gvisor');
       expect(parsed['tun']['mtu'], 9000);
       expect(parsed['tun']['inet4-address'], ['198.18.0.1/30']);
-      expect(parsed['tun']['inet6-address'], ['fdfe:dcba:9876::1/126']);
+      expect((parsed['tun'] as YamlMap).containsKey('inet6-address'), isFalse);
       expect(parsed['tun']['file-descriptor'], 42);
       expect(parsed['tun']['auto-route'], isFalse);
       expect(parsed['dns']['enable'], isTrue);
+      expect(parsed['dns']['cache-algorithm'], 'arc');
       expect(parsed['dns']['enhanced-mode'], 'fake-ip');
-      expect(parsed['dns']['fallback-filter']['geoip'], isTrue);
+      expect(
+        parsed['dns']['proxy-server-nameserver'],
+        ['223.5.5.5', '119.29.29.29'],
+      );
+      expect((parsed['dns'] as YamlMap).containsKey('fallback'), isFalse);
 
       final rules = parsed['rules'] as YamlList;
       expect(rules.first, 'IP-CIDR,127.0.0.0/8,DIRECT,no-resolve');
@@ -158,9 +165,58 @@ rules:
       expect(parsed['ipv6'], isTrue);
       expect(parsed['unified-delay'], isFalse);
       expect(parsed['mixed-port'], 10809);
+      expect(parsed['geodata-loader'], 'standard');
+      expect(parsed['tun']['inet6-address'], ['fdfe:dcba:9876::1/126']);
       expect(parsed['sniffer']['enable'], isTrue);
       expect(parsed['dns']['enhanced-mode'], 'redir-host');
       expect(parsed['dns']['ipv6'], isTrue);
+      expect(parsed['dns']['respect-rules'], isTrue);
+      expect(parsed['dns']['fallback'], isNotEmpty);
+
+      final rules = parsed['rules'] as YamlList;
+      expect(rules, contains('GEOSITE,cn,DIRECT'));
+      expect(rules, contains('GEOSITE,geolocation-!cn,Proxy'));
+      expect(
+        rules.indexOf('GEOSITE,cn,DIRECT'),
+        lessThan(rules.indexOf('GEOIP,CN,DIRECT')),
+      );
+      expect(
+        rules.indexOf('GEOSITE,geolocation-!cn,Proxy'),
+        lessThan(rules.indexOf('GEOIP,CN,DIRECT')),
+      );
+    });
+
+    test('injects respect-rules and proxy-server-nameserver when subscription DNS uses fallback', () {
+      const yamlWithFallbackDns = '''
+dns:
+  enable: true
+  nameserver:
+    - 223.5.5.5
+  fallback:
+    - https://1.1.1.1/dns-query
+proxies:
+  - name: "HK-01"
+    type: ss
+    server: example.com
+    port: 443
+    cipher: aes-128-gcm
+    password: pass
+rules:
+  - MATCH,DIRECT
+''';
+      final runtimeYaml = generator.generateRuntimeYaml(
+        yamlWithFallbackDns,
+        const RuntimeConfigOptions(
+          controllerAddress: '127.0.0.1:24567',
+          controllerSecret: 'sec',
+          settings: AppSettings(),
+        ),
+      );
+      final parsed = loadYaml(runtimeYaml) as YamlMap;
+      final dns = parsed['dns'] as YamlMap;
+      expect(dns['respect-rules'], isTrue);
+      expect(dns['cache-algorithm'], 'arc');
+      expect(dns['proxy-server-nameserver'], ['223.5.5.5', '119.29.29.29']);
     });
 
     test('parses proxies and proxy-groups preview including include-all & filter', () {

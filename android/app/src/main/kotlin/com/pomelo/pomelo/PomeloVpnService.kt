@@ -63,6 +63,7 @@ class PomeloVpnService : VpnService() {
         const val EXTRA_CONTROLLER_SECRET = "controllerSecret"
         const val EXTRA_TUN_ENABLED = "tunEnabled"
         const val EXTRA_BYPASS_LAN = "bypassLan"
+        const val EXTRA_IPV6_ENABLED = "ipv6Enabled"
         const val EXTRA_PER_APP_MODE = "perAppMode"
         const val EXTRA_PER_APP_PACKAGES = "perAppPackages"
         const val EXTRA_MIXED_PORT = "mixedPort"
@@ -92,6 +93,7 @@ class PomeloVpnService : VpnService() {
                 val controllerSecret = intent.getStringExtra(EXTRA_CONTROLLER_SECRET) ?: ""
                 val tunEnabled = intent.getBooleanExtra(EXTRA_TUN_ENABLED, true)
                 val bypassLan = intent.getBooleanExtra(EXTRA_BYPASS_LAN, true)
+                val ipv6Enabled = intent.getBooleanExtra(EXTRA_IPV6_ENABLED, false)
                 val perAppMode = intent.getStringExtra(EXTRA_PER_APP_MODE) ?: "bypass"
                 val perAppPackages = intent.getStringArrayListExtra(EXTRA_PER_APP_PACKAGES) ?: arrayListOf()
                 val mixedPort = intent.getIntExtra(EXTRA_MIXED_PORT, 7890)
@@ -103,6 +105,7 @@ class PomeloVpnService : VpnService() {
                     controllerSecret = controllerSecret,
                     tunEnabled = tunEnabled,
                     bypassLan = bypassLan,
+                    ipv6Enabled = ipv6Enabled,
                     perAppMode = perAppMode,
                     perAppPackages = perAppPackages,
                     mixedPort = mixedPort
@@ -119,6 +122,7 @@ class PomeloVpnService : VpnService() {
                         controllerSecret = controllerSecret,
                         tunEnabled = tunEnabled,
                         bypassLan = bypassLan,
+                        ipv6Enabled = ipv6Enabled,
                         perAppMode = perAppMode,
                         perAppPackages = perAppPackages,
                         mixedPort = mixedPort
@@ -136,6 +140,7 @@ class PomeloVpnService : VpnService() {
                     val controllerSecret = prefs.getString(EXTRA_CONTROLLER_SECRET, "") ?: ""
                     val tunEnabled = prefs.getBoolean(EXTRA_TUN_ENABLED, true)
                     val bypassLan = prefs.getBoolean(EXTRA_BYPASS_LAN, true)
+                    val ipv6Enabled = prefs.getBoolean(EXTRA_IPV6_ENABLED, false)
                     val perAppMode = prefs.getString(EXTRA_PER_APP_MODE, "bypass") ?: "bypass"
                     val perAppPackages = prefs.getStringSet(EXTRA_PER_APP_PACKAGES, emptySet())?.toList() ?: emptyList()
                     val mixedPort = prefs.getInt(EXTRA_MIXED_PORT, 7890)
@@ -151,6 +156,7 @@ class PomeloVpnService : VpnService() {
                             controllerSecret = controllerSecret,
                             tunEnabled = tunEnabled,
                             bypassLan = bypassLan,
+                            ipv6Enabled = ipv6Enabled,
                             perAppMode = perAppMode,
                             perAppPackages = perAppPackages,
                             mixedPort = mixedPort
@@ -170,6 +176,7 @@ class PomeloVpnService : VpnService() {
         controllerSecret: String,
         tunEnabled: Boolean,
         bypassLan: Boolean,
+        ipv6Enabled: Boolean,
         perAppMode: String,
         perAppPackages: List<String>,
         mixedPort: Int
@@ -181,6 +188,7 @@ class PomeloVpnService : VpnService() {
             .putString(EXTRA_CONTROLLER_SECRET, controllerSecret)
             .putBoolean(EXTRA_TUN_ENABLED, tunEnabled)
             .putBoolean(EXTRA_BYPASS_LAN, bypassLan)
+            .putBoolean(EXTRA_IPV6_ENABLED, ipv6Enabled)
             .putString(EXTRA_PER_APP_MODE, perAppMode)
             .putStringSet(EXTRA_PER_APP_PACKAGES, perAppPackages.toSet())
             .putInt(EXTRA_MIXED_PORT, mixedPort)
@@ -199,6 +207,7 @@ class PomeloVpnService : VpnService() {
         controllerSecret: String,
         tunEnabled: Boolean,
         bypassLan: Boolean,
+        ipv6Enabled: Boolean,
         perAppMode: String,
         perAppPackages: List<String>,
         mixedPort: Int
@@ -213,7 +222,7 @@ class PomeloVpnService : VpnService() {
 
         var detachedTunFd = 0
         try {
-            Log.i(TAG, "startTunnel: tunEnabled=$tunEnabled, bypassLan=$bypassLan, perAppMode=$perAppMode, mixedPort=$mixedPort")
+            Log.i(TAG, "startTunnel: tunEnabled=$tunEnabled, bypassLan=$bypassLan, ipv6Enabled=$ipv6Enabled, perAppMode=$perAppMode, mixedPort=$mixedPort")
             var tunFd = 0
             if (tunEnabled) {
                 val builder = Builder()
@@ -223,10 +232,13 @@ class PomeloVpnService : VpnService() {
                     .addAddress("198.18.0.1", 30)
                     .addDnsServer("198.18.0.2")
                     .addRoute("0.0.0.0", 0)
-                    // IPv6 tunnel interface & default route prevents IPv6 leaks on cellular/hotspot networks
-                    .addAddress("fdfe:dcba:9876::1", 126)
-                    .addDnsServer("fdfe:dcba:9876::2")
-                    .addRoute("::", 0)
+
+                if (ipv6Enabled) {
+                    builder
+                        .addAddress("fdfe:dcba:9876::1", 126)
+                        .addDnsServer("fdfe:dcba:9876::2")
+                        .addRoute("::", 0)
+                }
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     builder.setMetered(false)
@@ -234,13 +246,15 @@ class PomeloVpnService : VpnService() {
 
                 if (bypassLan && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     // Do NOT exclude 127.0.0.0/8 (VpnService.Builder rejects loopback) or fc00::/7 (overlaps fdfe:dcba:9876::1/126)
-                    val lanCidrs = listOf(
-                        "10.0.0.0" to 8,
-                        "172.16.0.0" to 12,
-                        "192.168.0.0" to 16,
-                        "169.254.0.0" to 16,
-                        "fe80::" to 10
-                    )
+                    val lanCidrs = buildList {
+                        add("10.0.0.0" to 8)
+                        add("172.16.0.0" to 12)
+                        add("192.168.0.0" to 16)
+                        add("169.254.0.0" to 16)
+                        if (ipv6Enabled) {
+                            add("fe80::" to 10)
+                        }
+                    }
                     lanCidrs.forEach { (addr, prefix) ->
                         runCatching {
                             builder.excludeRoute(IpPrefix(InetAddress.getByName(addr), prefix))

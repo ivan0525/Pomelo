@@ -59,6 +59,7 @@ class VpnStartConfig {
     required this.controllerSecret,
     this.tunEnabled = true,
     this.bypassLan = true,
+    this.ipv6Enabled = false,
     this.perAppMode = PerAppMode.bypass,
     this.perAppPackages = const {},
     this.mixedPort = 7890,
@@ -70,6 +71,7 @@ class VpnStartConfig {
   final String controllerSecret;
   final bool tunEnabled;
   final bool bypassLan;
+  final bool ipv6Enabled;
   final PerAppMode perAppMode;
   final Set<String> perAppPackages;
   final int mixedPort;
@@ -81,6 +83,7 @@ class VpnStartConfig {
         'controllerSecret': controllerSecret,
         'tunEnabled': tunEnabled,
         'bypassLan': bypassLan,
+        'ipv6Enabled': ipv6Enabled,
         'perAppMode': perAppMode.value,
         'perAppPackages': perAppPackages.toList(),
         'mixedPort': mixedPort,

@@ -173,6 +173,7 @@ class MainActivity : FlutterActivity() {
                     )
                     putExtra(PomeloVpnService.EXTRA_TUN_ENABLED, args["tunEnabled"] as? Boolean ?: true)
                     putExtra(PomeloVpnService.EXTRA_BYPASS_LAN, args["bypassLan"] as? Boolean ?: true)
+                    putExtra(PomeloVpnService.EXTRA_IPV6_ENABLED, args["ipv6Enabled"] as? Boolean ?: false)
                     putExtra(PomeloVpnService.EXTRA_PER_APP_MODE, args["perAppMode"] as? String ?: "bypass")
                     putExtra(PomeloVpnService.EXTRA_MIXED_PORT, (args["mixedPort"] as? Number)?.toInt() ?: 7890)
                     val pkgs = (args["perAppPackages"] as? List<*>)

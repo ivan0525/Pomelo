@@ -370,6 +370,8 @@ class ConfigGenerator {
     editor.update(['ipv6'], options.settings.ipv6Enabled);
     editor.update(['unified-delay'], options.settings.unifiedDelay);
     editor.update(['mixed-port'], options.settings.mixedPort);
+    editor.update(['tcp-concurrent'], true);
+    editor.update(['find-process-mode'], 'off');
 
     // Remove insecure or conflicting desktop controller/listener fields if present
     for (final key in [
@@ -393,7 +395,10 @@ class ConfigGenerator {
     });
 
     // 3. Geo data memory & auto-update policy
-    editor.update(['geodata-loader'], 'memconservative');
+    editor.update(
+      ['geodata-loader'],
+      options.lowMemoryMode ? 'memconservative' : 'standard',
+    );
     editor.update(['geo-auto-update'], options.settings.geoAutoUpdate);
     editor.update(['geo-update-interval'], 24);
     if (options.lowMemoryMode) {
@@ -408,7 +413,8 @@ class ConfigGenerator {
       'stack': 'gvisor',
       'mtu': 9000,
       'inet4-address': ['198.18.0.1/30'],
-      'inet6-address': ['fdfe:dcba:9876::1/126'],
+      if (options.settings.ipv6Enabled)
+        'inet6-address': ['fdfe:dcba:9876::1/126'],
       'dns-hijack': ['any:53', 'tcp://any:53'],
       'auto-route': false,
       'auto-detect-interface': false,
@@ -436,11 +442,14 @@ class ConfigGenerator {
       },
     });
 
-    // 5. Ensure DNS is enabled and honors user enhanced-mode & IPv6 preference
+    // 5. Ensure DNS is enabled and avoids direct blocked-DoH timeouts
     final existingDns = parsed['dns'];
     if (existingDns is! YamlMap || existingDns['enable'] != true) {
+      final isRedirHost =
+          options.settings.dnsEnhancedMode == DnsEnhancedMode.redirHost;
       editor.update(['dns'], {
         'enable': true,
+        'cache-algorithm': 'arc',
         'ipv6': options.settings.ipv6Enabled,
         'enhanced-mode': options.settings.dnsEnhancedMode.apiValue,
         'fake-ip-range': '198.18.0.1/16',
@@ -450,8 +459,15 @@ class ConfigGenerator {
           'localhost.ptlogin2.qq.com',
           '+.msftconnecttest.com',
           '+.msftncsi.com',
+          'time.*.com',
+          'ntp.*.com',
+          '+.pool.ntp.org',
         ],
         'default-nameserver': [
+          '223.5.5.5',
+          '119.29.29.29',
+        ],
+        'proxy-server-nameserver': [
           '223.5.5.5',
           '119.29.29.29',
         ],
@@ -459,14 +475,17 @@ class ConfigGenerator {
           '223.5.5.5',
           '119.29.29.29',
         ],
-        'fallback': [
-          'https://1.1.1.1/dns-query',
-          'https://8.8.8.8/dns-query',
-        ],
-        'fallback-filter': {
-          'geoip': true,
-          'geoip-code': 'CN',
-          'ipcidr': ['240.0.0.0/4', '0.0.0.0/32'],
+        if (isRedirHost) ...{
+          'respect-rules': true,
+          'fallback': [
+            'https://1.1.1.1/dns-query',
+            'https://8.8.8.8/dns-query',
+          ],
+          'fallback-filter': {
+            'geoip': true,
+            'geoip-code': 'CN',
+            'ipcidr': ['240.0.0.0/4', '0.0.0.0/32'],
+          },
         },
       });
     } else {
@@ -478,6 +497,36 @@ class ConfigGenerator {
       editor.update(['dns', 'fake-ip-range'], '198.18.0.1/16');
       if (existingDns.containsKey('listen')) {
         editor.remove(['dns', 'listen']);
+      }
+      if (!existingDns.containsKey('cache-algorithm')) {
+        editor.update(['dns', 'cache-algorithm'], 'arc');
+      }
+      final existingDefaultNs = existingDns['default-nameserver'];
+      if (existingDefaultNs is! YamlList || existingDefaultNs.isEmpty) {
+        editor.update(['dns', 'default-nameserver'], ['223.5.5.5', '119.29.29.29']);
+      }
+      final existingProxyServerNs = existingDns['proxy-server-nameserver'];
+      if (existingProxyServerNs is! YamlList || existingProxyServerNs.isEmpty) {
+        editor.update(
+          ['dns', 'proxy-server-nameserver'],
+          ['223.5.5.5', '119.29.29.29'],
+        );
+      }
+      final existingFallback = existingDns['fallback'];
+      final hasFallback = existingFallback is YamlList && existingFallback.isNotEmpty;
+      final existingNameserver = existingDns['nameserver'];
+      final hasForeignDoH = existingNameserver is YamlList &&
+          existingNameserver.any((entry) {
+            final lower = entry.toString().toLowerCase();
+            return lower.contains('1.1.1.1') ||
+                lower.contains('8.8.8.8') ||
+                lower.contains('8.8.4.4') ||
+                lower.contains('9.9.9.9') ||
+                lower.contains('dns.google') ||
+                lower.contains('cloudflare-dns.com');
+          });
+      if ((hasFallback || hasForeignDoH) && existingDns['respect-rules'] != true) {
+        editor.update(['dns', 'respect-rules'], true);
       }
     }
 
@@ -511,10 +560,37 @@ class ConfigGenerator {
           var insertIndex = currentRules.indexWhere(
             (r) => r.toString().trim().toUpperCase().startsWith('MATCH,'),
           );
-          if (insertIndex < 0) insertIndex = currentRules.length;
-          for (final rule in _mainlandDirectRules) {
-            editor.insertIntoList(['rules'], insertIndex, rule);
-            insertIndex++;
+          String? matchTarget;
+          if (insertIndex >= 0) {
+            final matchLine = currentRules[insertIndex].toString().trim();
+            final commaIdx = matchLine.indexOf(',');
+            if (commaIdx >= 0 && commaIdx + 1 < matchLine.length) {
+              matchTarget = matchLine.substring(commaIdx + 1).trim();
+            }
+          } else {
+            insertIndex = currentRules.length;
+          }
+
+          if (!options.lowMemoryMode) {
+            final fastCnRules = <String>[
+              'DOMAIN-SUFFIX,cn,DIRECT',
+              'GEOSITE,cn,DIRECT',
+              if (matchTarget != null &&
+                  matchTarget.isNotEmpty &&
+                  matchTarget.toUpperCase() != 'DIRECT' &&
+                  matchTarget.toUpperCase() != 'REJECT')
+                'GEOSITE,geolocation-!cn,$matchTarget',
+              'GEOIP,CN,DIRECT',
+            ];
+            for (final rule in fastCnRules) {
+              editor.insertIntoList(['rules'], insertIndex, rule);
+              insertIndex++;
+            }
+          } else {
+            for (final rule in _mainlandDirectRules) {
+              editor.insertIntoList(['rules'], insertIndex, rule);
+              insertIndex++;
+            }
           }
         }
       }
