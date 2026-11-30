@@ -159,7 +159,13 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> {
         else
           Expanded(
             child: ListView.separated(
-              padding: const EdgeInsets.fromLTRB(18, 2, 18, 112),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: EdgeInsets.fromLTRB(
+                18,
+                2,
+                18,
+                112 + MediaQuery.viewInsetsOf(context).bottom,
+              ),
               itemCount: profiles.length,
               separatorBuilder: (_, _) => const SizedBox(height: 12),
               itemBuilder: (context, index) {

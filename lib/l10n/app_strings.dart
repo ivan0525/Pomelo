@@ -343,10 +343,18 @@ class AppStrings {
       isEn ? 'Please enter a valid HTTP/HTTPS URL' : '请输入有效的 HTTP/HTTPS 地址';
   String get saveUrlBtn => isEn ? 'Save URL' : '保存地址';
 
-  String get aboutTitle => isEn ? 'About & Open-Source Licenses' : '关于 Pomelo 与开源许可';
-  String get aboutSubtitle => isEn
-      ? 'v1.0.0 · Core mihomo v1.19.34 (GPL-3.0)'
-      : 'v1.0.0 · 内核 mihomo v1.19.34 (GPL-3.0)';
+  String get aboutTitle => isEn ? 'About' : '关于';
+  String aboutRowSubtitle(String version) => 'Pomelo $version';
+  String get appNameLabel => isEn ? 'App Name' : '应用名称';
+  String get appVersionLabel => isEn ? 'App Version' : '应用版本';
+  String get coreVersionLabel => isEn ? 'Core Version' : '内核版本';
+  String get licenseLabel => isEn ? 'License' : '开源协议';
+  String get openSourceLicensesTitle =>
+      isEn ? 'Open-Source Licenses' : '开源许可';
+  String get openSourceLicensesSubtitle =>
+      isEn ? 'View third-party open-source notices' : '查看第三方开源组件与许可协议';
+  String checkUpdateChannelSubtitle(String channel) =>
+      isEn ? 'Channel: $channel' : '更新渠道：$channel';
 
   String languageSwitched(String langName) =>
       isEn ? 'Language switched: $langName' : '语言已切换：$langName';

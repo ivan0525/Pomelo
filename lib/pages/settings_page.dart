@@ -23,9 +23,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
     with WidgetsBindingObserver {
   bool? _batteryWhitelisted;
   bool _updatingGeo = false;
-  bool _checkingUpdate = false;
-  String _appVersionName = '1.0.2';
-  String _appVersionLabel = 'v1.0.2';
+  String _appVersionName = '1.0.4';
+  String _appVersionLabel = 'v1.0.4';
 
   @override
   void initState() {
@@ -103,10 +102,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
       AppLocalePreference.en => 'English ▾',
     };
 
-    final perAppSubtitle = settings.perAppMode == PerAppMode.bypass
-        ? s.perAppBypassSubtitle(settings.perAppPackages.length)
-        : s.perAppProxyOnlySubtitle(settings.perAppPackages.length);
-
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 8, 18, 112),
       children: [
@@ -126,12 +121,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
           ),
         ),
 
-        _SectionTitle(s.sectionNetwork),
+        const SizedBox(height: 10),
         _SettingsCardGroup(
           children: [
             _SettingsRow(
               title: s.tunTitle,
-              subtitle: s.tunSubtitle,
               trailing: PomeloSwitch(
                 value: settings.tunEnabled,
                 onChanged: (v) async {
@@ -145,7 +139,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
             if (!Platform.isIOS)
               _SettingsRow(
                 title: s.perAppTitle,
-                subtitle: perAppSubtitle,
                 trailing: Icon(
                   Icons.chevron_right_rounded,
                   color: c.textMuted,
@@ -154,7 +147,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
               ),
             _SettingsRow(
               title: s.bypassLanTitle,
-              subtitle: s.bypassLanSubtitle,
               trailing: PomeloSwitch(
                 value: settings.bypassLan,
                 onChanged: (v) async {
@@ -168,9 +160,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
             if (Platform.isAndroid)
               _SettingsRow(
                 title: s.batteryTitle,
-                subtitle: _batteryWhitelisted == true
-                    ? s.batteryWhitelistedDesc
-                    : s.batteryUnwhitelistedDesc,
                 trailing: Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -207,12 +196,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
           ],
         ),
 
-        _SectionTitle(s.sectionCore),
+        const SizedBox(height: 14),
         _SettingsCardGroup(
           children: [
             _SettingsRow(
               title: s.connLogsTitle,
-              subtitle: s.connLogsSubtitle,
               trailing: Icon(
                 Icons.chevron_right_rounded,
                 color: c.textMuted,
@@ -221,7 +209,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
             ),
             _SettingsRow(
               title: s.rulesProvidersTitle,
-              subtitle: s.rulesProvidersSubtitle,
               trailing: Icon(
                 Icons.chevron_right_rounded,
                 color: c.textMuted,
@@ -230,12 +217,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
             ),
             _SettingsRow(
               title: s.advancedOverrides,
-              subtitle: s.advancedSummary(
-                dnsMode: settings.dnsEnhancedMode.apiValue,
-                mixedPort: settings.mixedPort,
-                sniffer: settings.snifferEnabled,
-                ipv6: settings.ipv6Enabled,
-              ),
               trailing: Icon(
                 Icons.chevron_right_rounded,
                 color: c.textMuted,
@@ -244,7 +225,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
             ),
             _SettingsRow(
               title: s.closeOldConnTitle,
-              subtitle: s.closeOldConnSubtitle,
               trailing: PomeloSwitch(
                 value: settings.closeConnectionsOnSwitch,
                 onChanged: (v) async {
@@ -257,7 +237,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
             ),
             _SettingsRow(
               title: s.geoAutoUpdateTitle,
-              subtitle: s.geoAutoUpdateSubtitle,
               trailing: PomeloSwitch(
                 value: settings.geoAutoUpdate,
                 onChanged: (v) async {
@@ -270,7 +249,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
             ),
             _SettingsRow(
               title: s.updateGeoNowTitle,
-              subtitle: s.updateGeoNowSubtitle,
               trailing: _updatingGeo
                   ? SizedBox(
                       width: 16,
@@ -295,12 +273,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
           ],
         ),
 
-        _SectionTitle(s.sectionAppearance),
+        const SizedBox(height: 14),
         _SettingsCardGroup(
           children: [
             _SettingsRow(
               title: s.themeRowTitle,
-              subtitle: s.themeRowSubtitle,
               trailing: PomeloPillButton(
                 label: themeLabel,
                 onTap: () => _openThemePickerSheet(context, settings.theme, s),
@@ -309,7 +286,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
             ),
             _SettingsRow(
               title: s.languageTitle,
-              subtitle: s.languageDesc,
               trailing: PomeloPillButton(
                 label: localeLabel,
                 onTap: () =>
@@ -320,7 +296,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
             ),
             _SettingsRow(
               title: s.delayUrlTitle,
-              subtitle: settings.delayTestUrl,
               trailing: Icon(
                 Icons.chevron_right_rounded,
                 color: c.textMuted,
@@ -328,121 +303,29 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
               onTap: () =>
                   _openDelayUrlSheet(context, settings.delayTestUrl, s),
             ),
-            if (Platform.isAndroid)
-              _SettingsRow(
-                title: s.checkUpdateTitle,
-                subtitle: s.checkUpdateSubtitle(
-                  _appVersionLabel,
-                  AppUpdateService.channelDisplayName,
-                ),
-                trailing: _checkingUpdate
-                    ? SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: c.accentYellow,
-                        ),
-                      )
-                    : Icon(
-                        Icons.system_update_rounded,
-                        size: 18,
-                        color: c.textMuted,
-                      ),
-                onTap: _checkingUpdate
-                    ? null
-                    : () async {
-                        setState(() => _checkingUpdate = true);
-                        final bridge = ref.read(vpnBridgeProvider);
-                        if (AppUpdateService.isPlayChannel) {
-                          final res = await bridge.checkForAppUpdate();
-                          if (!mounted) return;
-                          setState(() => _checkingUpdate = false);
-                          if (!context.mounted) return;
-                          switch (res['status']) {
-                            case 'downloaded':
-                              await bridge.completeFlexibleUpdate();
-                            case 'available':
-                              PomeloToast.show(
-                                context,
-                                s.updateAvailableStarting,
-                              );
-                              await bridge.startFlexibleUpdate();
-                            case 'up_to_date':
-                              PomeloToast.show(
-                                context,
-                                s.alreadyLatestVersion(_appVersionLabel),
-                              );
-                            default:
-                              PomeloToast.show(context, s.playUpdateUnavailable);
-                          }
-                          return;
-                        }
-
-                        final abi = await bridge.getDeviceAbi();
-                        final res = await ref
-                            .read(appUpdateServiceProvider)
-                            .checkGithubRelease(
-                              currentVersion: _appVersionName,
-                              preferredAbi: abi,
-                            );
-                        if (!mounted) return;
-                        setState(() => _checkingUpdate = false);
-                        if (!context.mounted) return;
-                        switch (res.status) {
-                          case GithubUpdateStatus.updateAvailable:
-                            final targetUrl =
-                                res.downloadUrl ?? res.releaseUrl ?? '';
-                            if (targetUrl.isEmpty) {
-                              PomeloToast.show(context, s.checkUpdateFailed);
-                              return;
-                            }
-                            final notes =
-                                (res.releaseNotes ?? '').trim().isNotEmpty
-                                    ? res.releaseNotes!.trim()
-                                    : s.releaseNotesEmpty;
-                            await showGithubUpdateDialog(
-                              context,
-                              title: s.newVersionFoundTitle(
-                                res.latestVersion ?? '',
-                              ),
-                              releaseNotes: notes,
-                              laterLabel: s.laterBtn,
-                              downloadLabel: s.downloadUpdateBtn,
-                              onDownload: () =>
-                                  bridge.openExternalUrl(targetUrl),
-                            );
-                          case GithubUpdateStatus.upToDate:
-                            PomeloToast.show(
-                              context,
-                              s.alreadyLatestVersion(_appVersionLabel),
-                            );
-                          case GithubUpdateStatus.noReleases:
-                            PomeloToast.show(context, s.noGithubReleaseYet);
-                          case GithubUpdateStatus.error:
-                            PomeloToast.show(context, s.checkUpdateFailed);
-                        }
-                      },
-              ),
             _SettingsRow(
               title: s.aboutTitle,
-              subtitle: s.aboutSubtitle,
               trailing: Icon(
-                Icons.info_outline_rounded,
-                size: 18,
+                Icons.chevron_right_rounded,
                 color: c.textMuted,
               ),
-              onTap: () {
-                showLicensePage(
-                  context: context,
-                  applicationName: 'Pomelo',
-                  applicationVersion: '$_appVersionLabel (mihomo v1.19.34)',
-                );
-              },
+              onTap: () => _openAboutSheet(context),
             ),
           ],
         ),
       ],
+    );
+  }
+
+  void _openAboutSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _AboutSheet(
+        appVersionName: _appVersionName,
+        appVersionLabel: _appVersionLabel,
+      ),
     );
   }
 
@@ -1122,28 +1005,6 @@ class _CloseCircle extends StatelessWidget {
   }
 }
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.pomelo;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.4,
-          color: c.textSecondary,
-        ),
-      ),
-    );
-  }
-}
-
 class _SettingsCardGroup extends StatelessWidget {
   const _SettingsCardGroup({required this.children});
   final List<Widget> children;
@@ -1183,19 +1044,20 @@ class _SettingsCardGroup extends StatelessWidget {
 class _SettingsRow extends StatelessWidget {
   const _SettingsRow({
     required this.title,
-    required this.subtitle,
+    this.subtitle,
     required this.trailing,
     this.onTap,
   });
 
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final Widget trailing;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = context.pomelo;
+    final sub = subtitle;
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -1214,13 +1076,15 @@ class _SettingsRow extends StatelessWidget {
                       color: c.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, color: c.textSecondary),
-                  ),
+                  if (sub != null && sub.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      sub,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11, color: c.textSecondary),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -2128,6 +1992,236 @@ class _RulesAndProvidersSheetState
                                   );
                                 },
                               )),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AboutSheet extends ConsumerStatefulWidget {
+  const _AboutSheet({
+    required this.appVersionName,
+    required this.appVersionLabel,
+  });
+
+  final String appVersionName;
+  final String appVersionLabel;
+
+  @override
+  ConsumerState<_AboutSheet> createState() => _AboutSheetState();
+}
+
+class _AboutSheetState extends ConsumerState<_AboutSheet> {
+  bool _checkingUpdate = false;
+
+  Future<void> _handleCheckUpdate(BuildContext context, AppStrings s) async {
+    setState(() => _checkingUpdate = true);
+    final bridge = ref.read(vpnBridgeProvider);
+    if (AppUpdateService.isPlayChannel) {
+      final res = await bridge.checkForAppUpdate();
+      if (!mounted) return;
+      setState(() => _checkingUpdate = false);
+      if (!context.mounted) return;
+      switch (res['status']) {
+        case 'downloaded':
+          await bridge.completeFlexibleUpdate();
+        case 'available':
+          PomeloToast.show(context, s.updateAvailableStarting);
+          await bridge.startFlexibleUpdate();
+        case 'up_to_date':
+          PomeloToast.show(
+            context,
+            s.alreadyLatestVersion(widget.appVersionLabel),
+          );
+        default:
+          PomeloToast.show(context, s.playUpdateUnavailable);
+      }
+      return;
+    }
+
+    final abi = await bridge.getDeviceAbi();
+    final res = await ref.read(appUpdateServiceProvider).checkGithubRelease(
+          currentVersion: widget.appVersionName,
+          preferredAbi: abi,
+        );
+    if (!mounted) return;
+    setState(() => _checkingUpdate = false);
+    if (!context.mounted) return;
+    switch (res.status) {
+      case GithubUpdateStatus.updateAvailable:
+        final targetUrl = res.downloadUrl ?? res.releaseUrl ?? '';
+        if (targetUrl.isEmpty) {
+          PomeloToast.show(context, s.checkUpdateFailed);
+          return;
+        }
+        final notes = (res.releaseNotes ?? '').trim().isNotEmpty
+            ? res.releaseNotes!.trim()
+            : s.releaseNotesEmpty;
+        await showGithubUpdateDialog(
+          context,
+          title: s.newVersionFoundTitle(res.latestVersion ?? ''),
+          releaseNotes: notes,
+          laterLabel: s.laterBtn,
+          downloadLabel: s.downloadUpdateBtn,
+          onDownload: () => bridge.openExternalUrl(targetUrl),
+        );
+      case GithubUpdateStatus.upToDate:
+        PomeloToast.show(
+          context,
+          s.alreadyLatestVersion(widget.appVersionLabel),
+        );
+      case GithubUpdateStatus.noReleases:
+        PomeloToast.show(context, s.noGithubReleaseYet);
+      case GithubUpdateStatus.error:
+        PomeloToast.show(context, s.checkUpdateFailed);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pomelo;
+    final settings = ref.watch(settingsProvider);
+    final runtime = ref.watch(pomeloControllerProvider);
+    final s = AppStrings.of(context, settings.locale);
+    final coreVersion = runtime.coreVersion;
+
+    return SafeArea(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+        decoration: BoxDecoration(
+          color: c.bgSheet,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+          border: Border(top: BorderSide(color: c.borderSubtle)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 38,
+              height: 4,
+              margin: const EdgeInsets.only(bottom: 14),
+              decoration: BoxDecoration(
+                color: c.borderSubtle,
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  s.aboutTitle,
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: c.textPrimary,
+                  ),
+                ),
+                _CloseCircle(onTap: () => Navigator.pop(context)),
+              ],
+            ),
+            const SizedBox(height: 14),
+            _SettingsCardGroup(
+              children: [
+                _AboutInfoRow(label: s.appNameLabel, value: 'Pomelo'),
+                _AboutInfoRow(
+                  label: s.appVersionLabel,
+                  value: widget.appVersionLabel,
+                ),
+                _AboutInfoRow(label: s.coreVersionLabel, value: coreVersion),
+                _AboutInfoRow(label: s.licenseLabel, value: 'GPL-3.0'),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _SettingsCardGroup(
+              children: [
+                if (Platform.isAndroid)
+                  _SettingsRow(
+                    title: s.checkUpdateTitle,
+                    subtitle: s.checkUpdateChannelSubtitle(
+                      AppUpdateService.channelDisplayName,
+                    ),
+                    trailing: _checkingUpdate
+                        ? SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: c.accentYellow,
+                            ),
+                          )
+                        : Icon(
+                            Icons.system_update_rounded,
+                            size: 18,
+                            color: c.textMuted,
+                          ),
+                    onTap: _checkingUpdate
+                        ? null
+                        : () => _handleCheckUpdate(context, s),
+                  ),
+                _SettingsRow(
+                  title: s.openSourceLicensesTitle,
+                  subtitle: s.openSourceLicensesSubtitle,
+                  trailing: Icon(
+                    Icons.chevron_right_rounded,
+                    color: c.textMuted,
+                  ),
+                  onTap: () {
+                    showLicensePage(
+                      context: context,
+                      applicationName: 'Pomelo',
+                      applicationVersion:
+                          '${widget.appVersionLabel} ($coreVersion)',
+                    );
+                  },
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AboutInfoRow extends StatelessWidget {
+  const _AboutInfoRow({
+    required this.label,
+    required this.value,
+  });
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pomelo;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      child: Row(
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w500,
+              color: c.textSecondary,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: c.textPrimary,
+              ),
+            ),
           ),
         ],
       ),

@@ -1,6 +1,6 @@
 import 'dart:convert';
-import 'dart:ui';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pomelo/core/models/proxy_models.dart';
@@ -42,8 +42,16 @@ void main() {
 
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
-    expect(find.text('NETWORK & TUNNEL'), findsOneWidget);
+    expect(find.text('NETWORK & TUNNEL'), findsNothing);
     expect(find.text('TUN Virtual NIC'), findsOneWidget);
+
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, -600));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('About'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pomelo'), findsOneWidget);
+    expect(find.text('mihomo v1.19.34'), findsOneWidget);
+    expect(find.text('Open-Source Licenses'), findsOneWidget);
   });
 
   testWidgets('PomeloApp renders Chinese UI cleanly and switches tabs',
@@ -77,7 +85,8 @@ void main() {
 
     await tester.tap(find.text('设置'));
     await tester.pumpAndSettle();
-    expect(find.text('网络与接管'), findsOneWidget);
+    expect(find.text('网络与接管'), findsNothing);
+    expect(find.text('TUN 虚拟网卡模式'), findsOneWidget);
   });
 
   test('AppStrings localizes Clash strategy groups in English without altering leaf nodes', () {

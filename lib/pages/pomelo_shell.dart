@@ -244,6 +244,7 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
 
     return Scaffold(
       backgroundColor: c.bgPage,
+      resizeToAvoidBottomInset: false,
       body: SafeArea(
         bottom: false,
         child: Stack(
