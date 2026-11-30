@@ -534,20 +534,26 @@ class ConfigGenerator {
     if (options.settings.bypassLan) {
       final existingRules = parsed['rules'];
       if (existingRules is YamlList) {
-        final hasLanRule = existingRules.any((r) {
-          final upper = r.toString().toUpperCase();
+        final updatedRules = existingRules.map((r) => r.toString()).toList();
+        var modified = false;
+
+        final hasLanRule = updatedRules.any((r) {
+          final upper = r.toUpperCase();
           return upper.contains('GEOIP,LAN') ||
               upper.contains('IP-CIDR,192.168.0.0/16');
         });
         if (!hasLanRule) {
-          editor.prependToList(['rules'], 'IP-CIDR,192.168.0.0/16,DIRECT,no-resolve');
-          editor.prependToList(['rules'], 'IP-CIDR,172.16.0.0/12,DIRECT,no-resolve');
-          editor.prependToList(['rules'], 'IP-CIDR,10.0.0.0/8,DIRECT,no-resolve');
-          editor.prependToList(['rules'], 'IP-CIDR,127.0.0.0/8,DIRECT,no-resolve');
+          updatedRules.insertAll(0, const [
+            'IP-CIDR,127.0.0.0/8,DIRECT,no-resolve',
+            'IP-CIDR,10.0.0.0/8,DIRECT,no-resolve',
+            'IP-CIDR,172.16.0.0/12,DIRECT,no-resolve',
+            'IP-CIDR,192.168.0.0/16,DIRECT,no-resolve',
+          ]);
+          modified = true;
         }
 
-        final hasCnRule = existingRules.any((r) {
-          final upper = r.toString().toUpperCase();
+        final hasCnRule = updatedRules.any((r) {
+          final upper = r.toUpperCase();
           return upper.contains('GEOIP,CN') ||
               upper.contains('GEOSITE,CN') ||
               (upper.contains('RULE-SET') &&
@@ -556,42 +562,52 @@ class ConfigGenerator {
                       upper.contains('DIRECT')));
         });
         if (!hasCnRule) {
-          final currentRules = editor.parseAt(['rules']).value as YamlList;
-          var insertIndex = currentRules.indexWhere(
-            (r) => r.toString().trim().toUpperCase().startsWith('MATCH,'),
+          var insertIndex = updatedRules.indexWhere(
+            (r) => r.trim().toUpperCase().startsWith('MATCH,'),
           );
           String? matchTarget;
           if (insertIndex >= 0) {
-            final matchLine = currentRules[insertIndex].toString().trim();
+            final matchLine = updatedRules[insertIndex].trim();
             final commaIdx = matchLine.indexOf(',');
             if (commaIdx >= 0 && commaIdx + 1 < matchLine.length) {
               matchTarget = matchLine.substring(commaIdx + 1).trim();
             }
           } else {
-            insertIndex = currentRules.length;
+            insertIndex = updatedRules.length;
           }
 
-          if (!options.lowMemoryMode) {
-            final fastCnRules = <String>[
-              'DOMAIN-SUFFIX,cn,DIRECT',
-              'GEOSITE,cn,DIRECT',
-              if (matchTarget != null &&
-                  matchTarget.isNotEmpty &&
-                  matchTarget.toUpperCase() != 'DIRECT' &&
-                  matchTarget.toUpperCase() != 'REJECT')
-                'GEOSITE,geolocation-!cn,$matchTarget',
-              'GEOIP,CN,DIRECT',
-            ];
-            for (final rule in fastCnRules) {
-              editor.insertIntoList(['rules'], insertIndex, rule);
-              insertIndex++;
-            }
-          } else {
-            for (final rule in _mainlandDirectRules) {
-              editor.insertIntoList(['rules'], insertIndex, rule);
-              insertIndex++;
-            }
-          }
+          final cnRules = !options.lowMemoryMode
+              ? <String>[
+                  'DOMAIN-SUFFIX,cn,DIRECT',
+                  'GEOSITE,cn,DIRECT',
+                  if (matchTarget != null &&
+                      matchTarget.isNotEmpty &&
+                      matchTarget.toUpperCase() != 'DIRECT' &&
+                      matchTarget.toUpperCase() != 'REJECT')
+                    'GEOSITE,geolocation-!cn,$matchTarget',
+                  'GEOIP,CN,DIRECT',
+                ]
+              : _mainlandDirectRules;
+          updatedRules.insertAll(insertIndex, cnRules);
+          modified = true;
+        }
+
+        if (modified) {
+          // Use single-quoted block scalars to avoid yaml_edit JSON-escaping '/' as '\/' (which Go yaml.v3 rejects).
+          editor.update(
+            ['rules'],
+            wrapAsYamlNode(
+              updatedRules
+                  .map(
+                    (r) => wrapAsYamlNode(
+                      r,
+                      scalarStyle: ScalarStyle.SINGLE_QUOTED,
+                    ),
+                  )
+                  .toList(),
+              collectionStyle: CollectionStyle.BLOCK,
+            ),
+          );
         }
       }
     }

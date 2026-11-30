@@ -68,6 +68,7 @@ void main() {
       );
 
       final parsed = loadYaml(runtimeYaml) as YamlMap;
+      expect(runtimeYaml, isNot(contains(r'\/')));
       expect(parsed['external-controller'], '127.0.0.1:24567');
       expect(parsed['secret'], 'random-strong-secret');
       expect(parsed['allow-lan'], isFalse);
@@ -162,6 +163,7 @@ rules:
         ),
       );
       final parsed = loadYaml(runtimeYaml) as YamlMap;
+      expect(runtimeYaml, isNot(contains(r'\/')));
       expect(parsed['ipv6'], isTrue);
       expect(parsed['unified-delay'], isFalse);
       expect(parsed['mixed-port'], 10809);

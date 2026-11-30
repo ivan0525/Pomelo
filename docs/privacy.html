@@ -95,7 +95,7 @@
     <ul>
       <li><code>android.net.VpnService</code>：本应用的核心能力，仅用于在本地建立 TUN 加密隧道并转发流量至您自行配置的目标服务器；本应用不提供或托管任何代理节点。</li>
       <li><code>FOREGROUND_SERVICE_SPECIAL_USE</code>：用于在开启连接时保持 VPN 服务稳定运行，并在通知栏展示连接状态。</li>
-      <li><code>QUERY_ALL_PACKAGES</code>：仅在设备本地用于「分应用代理（Split Tunneling）」列表展示与黑白名单过滤，已安装应用信息绝不上传或传输到外部服务器。</li>
+      <li><strong>应用可见性查询（<code>&lt;queries&gt;</code> 桌面应用）</strong>：仅在设备本地用于「分应用代理（Split Tunneling）」功能，仅读取带桌面图标的可启动应用列表供黑白名单过滤，应用信息绝不上传或传输到外部服务器。</li>
       <li><code>CAMERA</code>：可选权限，仅在您点击扫描二维码导入配置时使用，所有二维码识别均在本地完成，不保存也不上传图像。</li>
       <li><strong>版本检查</strong>：Google Play 版通过系统内建 Google Play In-App Updates 接口检查更新；GitHub 直装版仅请求 <code>api.github.com/repos/ivan0525/Pomelo/releases/latest</code> 读取公开的版本号与安装包链接，不上传任何设备识别码。</li>
     </ul>
@@ -119,7 +119,7 @@
     <ul>
       <li><code>android.net.VpnService</code>: Core functionality used locally to create a TUN tunnel routing traffic according to user-supplied proxy configurations. Pomelo does not operate or bundle proxy servers.</li>
       <li><code>FOREGROUND_SERVICE_SPECIAL_USE</code>: Keeps the active VPN tunnel running reliably and displays a persistent status notification while connected.</li>
-      <li><code>QUERY_ALL_PACKAGES</code>: Used strictly on-device for the <strong>Per-App Proxy (Split Tunneling)</strong> feature so you can select which apps use or bypass the VPN. App lists are never sent off your device.</li>
+      <li><strong>App Visibility Query (<code>&lt;queries&gt;</code> Launcher Apps)</strong>: Used strictly on-device for the <strong>Per-App Proxy (Split Tunneling)</strong> feature to list launchable apps with launcher icons so you can select which apps use or bypass the VPN. App lists are never sent off your device.</li>
       <li><code>CAMERA</code>: Optional permission triggered only when scanning QR codes to import configurations locally. No images are stored or transmitted.</li>
       <li><strong>App Updates</strong>: Play Store builds use Google Play In-App Updates; direct GitHub builds query public release metadata from <code>api.github.com/repos/ivan0525/Pomelo/releases/latest</code> with no device identifiers.</li>
     </ul>

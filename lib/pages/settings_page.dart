@@ -23,8 +23,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
     with WidgetsBindingObserver {
   bool? _batteryWhitelisted;
   bool _updatingGeo = false;
-  String _appVersionName = '1.0.4';
-  String _appVersionLabel = 'v1.0.4';
+  String _appVersionName = '1.0.5';
+  String _appVersionLabel = 'v1.0.5';
 
   @override
   void initState() {

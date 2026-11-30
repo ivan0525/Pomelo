@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
@@ -205,15 +206,35 @@ class MainActivity : FlutterActivity() {
             }
             "getInstalledApps" -> {
                 val pm = packageManager
-                val apps = pm.getInstalledApplications(0)
-                    .filter { it.packageName != packageName }
-                    .map { info ->
-                        mapOf(
-                            "name" to pm.getApplicationLabel(info).toString(),
-                            "packageName" to info.packageName,
-                            "isSystemApp" to ((info.flags and ApplicationInfo.FLAG_SYSTEM) != 0)
-                        )
-                    }
+                val launcherIntent = Intent(Intent.ACTION_MAIN, null).apply {
+                    addCategory(Intent.CATEGORY_LAUNCHER)
+                }
+                val resolveInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.queryIntentActivities(
+                        launcherIntent,
+                        PackageManager.ResolveInfoFlags.of(0L)
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.queryIntentActivities(launcherIntent, 0)
+                }
+                val seenPackages = linkedMapOf<String, Map<String, Any>>()
+                for (resolveInfo in resolveInfos) {
+                    val activityInfo = resolveInfo.activityInfo ?: continue
+                    val pkg = activityInfo.packageName ?: continue
+                    if (pkg == packageName || seenPackages.containsKey(pkg)) continue
+                    val appInfo = activityInfo.applicationInfo
+                    val label = (appInfo?.let { pm.getApplicationLabel(it).toString() }
+                        ?: resolveInfo.loadLabel(pm).toString()).trim()
+                    val displayName = if (label.isNotEmpty()) label else pkg
+                    val isSystem = ((appInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM) != 0
+                    seenPackages[pkg] = mapOf(
+                        "name" to displayName,
+                        "packageName" to pkg,
+                        "isSystemApp" to isSystem
+                    )
+                }
+                val apps = seenPackages.values
                     .sortedBy { (it["name"] as String).lowercase() }
                 result.success(apps)
             }
