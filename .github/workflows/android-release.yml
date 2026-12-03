@@ -1,0 +1,244 @@
+name: Android Build & Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      build_play_aab:
+        description: 'Also build Google Play AAB artifact'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-android:
+    name: Build Android APK & AAB
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version & validate release prerequisites
+        id: meta
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          PUBSPEC_VERSION_FULL="$(awk -F': *' '/^version:[[:space:]]*/ { print $2; exit }' pubspec.yaml | tr -d '\r')"
+          PUBSPEC_VERSION_NAME="${PUBSPEC_VERSION_FULL%%+*}"
+
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            IS_TAG_RELEASE="true"
+            VERSION_TAG="${GITHUB_REF_NAME}"
+            VERSION_NAME="${VERSION_TAG#v}"
+            if [[ "${VERSION_NAME}" != "${PUBSPEC_VERSION_NAME}" ]]; then
+              echo "::error::Tag ${VERSION_TAG} (${VERSION_NAME}) does not match pubspec.yaml version (${PUBSPEC_VERSION_NAME}). Please bump pubspec.yaml before tagging."
+              exit 1
+            fi
+          else
+            IS_TAG_RELEASE="false"
+            VERSION_NAME="${PUBSPEC_VERSION_NAME}"
+            VERSION_TAG="v${VERSION_NAME}"
+          fi
+
+          if [[ -n "${ANDROID_KEYSTORE_BASE64}" && -n "${ANDROID_STORE_PASSWORD}" && -n "${ANDROID_KEY_ALIAS}" && -n "${ANDROID_KEY_PASSWORD}" ]]; then
+            HAS_SIGNING_SECRETS="true"
+          else
+            HAS_SIGNING_SECRETS="false"
+          fi
+
+          if [[ "${IS_TAG_RELEASE}" == "true" && "${HAS_SIGNING_SECRETS}" != "true" ]]; then
+            echo "::error::Missing required Android release signing secrets. Configure ANDROID_KEYSTORE_BASE64, ANDROID_STORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD in Repository Secrets before pushing a v* tag."
+            exit 1
+          fi
+
+          if [[ "${IS_TAG_RELEASE}" != "true" && "${HAS_SIGNING_SECRETS}" != "true" ]]; then
+            echo "::warning::Android signing secrets are not configured; this manual build will fall back to debug signing."
+          fi
+
+          {
+            echo "version_tag=${VERSION_TAG}"
+            echo "version_name=${VERSION_NAME}"
+            echo "is_tag_release=${IS_TAG_RELEASE}"
+            echo "has_signing_secrets=${HAS_SIGNING_SECRETS}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Cache mihomo-core.aar
+        id: cache-aar
+        uses: actions/cache@v4
+        with:
+          path: android/app/libs/mihomo-core.aar
+          key: mihomo-aar-${{ runner.os }}-arm64-amd64-${{ hashFiles('core/**') }}
+
+      - name: Build mihomo-core.aar
+        if: steps.cache-aar.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          export ANDROID_HOME="${SDK_ROOT}"
+
+          if [[ ! -d "${ANDROID_HOME}/ndk" ]] || [[ -z "$(ls -A "${ANDROID_HOME}/ndk" 2>/dev/null)" ]]; then
+            SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+            if [[ ! -x "${SDKMANAGER}" ]]; then
+              SDKMANAGER="$(command -v sdkmanager)"
+            fi
+            yes | "${SDKMANAGER}" --install "ndk;28.2.13676358" >/dev/null
+          fi
+
+          chmod +x ./core/scripts/build_android.sh
+          ANDROID_TARGETS="android/arm64,android/amd64" ./core/scripts/build_android.sh
+
+      - name: Configure Android release signing
+        if: steps.meta.outputs.has_signing_secrets == 'true'
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          KEYSTORE_PATH="${GITHUB_WORKSPACE}/android/release-keystore.jks"
+          KEY_PROPERTIES_PATH="${GITHUB_WORKSPACE}/android/key.properties"
+
+          printf '%s' "${ANDROID_KEYSTORE_BASE64}" | tr -d '\n\r ' | base64 --decode > "${KEYSTORE_PATH}"
+          chmod 600 "${KEYSTORE_PATH}"
+
+          {
+            printf 'storePassword=%s\n' "${ANDROID_STORE_PASSWORD}"
+            printf 'keyPassword=%s\n' "${ANDROID_KEY_PASSWORD}"
+            printf 'keyAlias=%s\n' "${ANDROID_KEY_ALIAS}"
+            printf 'storeFile=%s\n' "${KEYSTORE_PATH}"
+          } > "${KEY_PROPERTIES_PATH}"
+          chmod 600 "${KEY_PROPERTIES_PATH}"
+
+      - name: Install Dart dependencies
+        run: flutter --no-version-check pub get
+
+      - name: Build direct-channel split APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          VERSION_TAG="${{ steps.meta.outputs.version_tag }}"
+          flutter --no-version-check build apk --release --split-per-abi \
+            --dart-define=DIST_CHANNEL=direct \
+            --dart-define=GITHUB_REPO=${{ github.repository }}
+
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "dist/Pomelo-${VERSION_TAG}-arm64-v8a.apk"
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk "dist/Pomelo-${VERSION_TAG}-x86_64.apk"
+
+          (
+            cd dist
+            sha256sum Pomelo-*.apk > SHA256SUMS.txt
+            cat SHA256SUMS.txt
+          )
+
+      - name: Build Google Play AAB
+        if: steps.meta.outputs.is_tag_release == 'true' || inputs.build_play_aab == true
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          VERSION_TAG="${{ steps.meta.outputs.version_tag }}"
+          flutter --no-version-check build appbundle --release \
+            --dart-define=DIST_CHANNEL=play
+
+          mkdir -p dist-play
+          cp build/app/outputs/bundle/release/app-release.aab "dist-play/Pomelo-${VERSION_TAG}-play.aab"
+
+      - name: Clean up signing files
+        if: always()
+        shell: bash
+        run: rm -f "${GITHUB_WORKSPACE}/android/key.properties" "${GITHUB_WORKSPACE}/android/release-keystore.jks"
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pomelo-android-apks-${{ steps.meta.outputs.version_tag }}
+          path: dist/
+          retention-days: 30
+
+      - name: Upload Play AAB artifact
+        if: steps.meta.outputs.is_tag_release == 'true' || inputs.build_play_aab == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: pomelo-play-aab-${{ steps.meta.outputs.version_tag }}
+          path: dist-play/
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.is_tag_release == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          VERSION_TAG="${{ steps.meta.outputs.version_tag }}"
+          VERSION_NAME="${{ steps.meta.outputs.version_name }}"
+          NOTES_FILE="/tmp/release-notes.md"
+
+          if [[ -f CHANGELOG.md ]]; then
+            awk -v ver="${VERSION_NAME}" '
+              BEGIN { in_section = 0 }
+              index($0, "## [" ver "]") == 1 { in_section = 1; print; next }
+              in_section && /^## \[/ { exit }
+              in_section { print }
+            ' CHANGELOG.md > "${NOTES_FILE}"
+          else
+            : > "${NOTES_FILE}"
+          fi
+
+          if gh release view "${VERSION_TAG}" >/dev/null 2>&1; then
+            gh release upload "${VERSION_TAG}" dist/Pomelo-*.apk dist/SHA256SUMS.txt --clobber
+            if [[ -s "${NOTES_FILE}" ]]; then
+              gh release edit "${VERSION_TAG}" --title "Pomelo ${VERSION_TAG}" --notes-file "${NOTES_FILE}"
+            fi
+          else
+            if [[ -s "${NOTES_FILE}" ]]; then
+              gh release create "${VERSION_TAG}" dist/Pomelo-*.apk dist/SHA256SUMS.txt \
+                --title "Pomelo ${VERSION_TAG}" \
+                --notes-file "${NOTES_FILE}"
+            else
+              gh release create "${VERSION_TAG}" dist/Pomelo-*.apk dist/SHA256SUMS.txt \
+                --title "Pomelo ${VERSION_TAG}" \
+                --generate-notes
+            fi
+          fi
