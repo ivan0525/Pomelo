@@ -945,13 +945,16 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
     if (state.isConnected) {
       return disconnect();
     }
+    bool shouldDisconnect = false;
     try {
       final nativeState = await _ref.read(vpnBridgeProvider).getVpnState();
-      if (nativeState.status == VpnStatus.connected ||
-          nativeState.status == VpnStatus.connecting) {
-        return disconnect();
-      }
+      shouldDisconnect =
+          nativeState.status == VpnStatus.connected ||
+          nativeState.status == VpnStatus.connecting;
     } catch (_) {}
+    if (shouldDisconnect) {
+      return disconnect();
+    }
     return connect();
   }
 
