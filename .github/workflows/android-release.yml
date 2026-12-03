@@ -101,7 +101,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: android/app/libs/mihomo-core.aar
-          key: mihomo-aar-${{ runner.os }}-arm64-amd64-${{ hashFiles('core/**') }}
+          key: mihomo-aar-${{ runner.os }}-arm64-amd64-ndk28-16kb-${{ hashFiles('core/**') }}
 
       - name: Build mihomo-core.aar
         if: steps.cache-aar.outputs.cache-hit != 'true'
@@ -109,17 +109,19 @@ jobs:
         run: |
           set -euo pipefail
 
+          NDK_VERSION="28.2.13676358"
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           export ANDROID_HOME="${SDK_ROOT}"
 
-          if [[ ! -d "${ANDROID_HOME}/ndk" ]] || [[ -z "$(ls -A "${ANDROID_HOME}/ndk" 2>/dev/null)" ]]; then
+          if [[ ! -d "${ANDROID_HOME}/ndk/${NDK_VERSION}" ]]; then
             SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
             if [[ ! -x "${SDKMANAGER}" ]]; then
               SDKMANAGER="$(command -v sdkmanager)"
             fi
-            yes | "${SDKMANAGER}" --install "ndk;28.2.13676358" >/dev/null
+            yes | "${SDKMANAGER}" --install "ndk;${NDK_VERSION}" >/dev/null
           fi
 
+          export ANDROID_NDK_HOME="${ANDROID_HOME}/ndk/${NDK_VERSION}"
           chmod +x ./core/scripts/build_android.sh
           ANDROID_TARGETS="android/arm64,android/amd64" ./core/scripts/build_android.sh
 
@@ -170,6 +172,59 @@ jobs:
             sha256sum Pomelo-*.apk > SHA256SUMS.txt
             cat SHA256SUMS.txt
           )
+
+      - name: Verify 16 KB page-size alignment
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          VERSION_TAG="${{ steps.meta.outputs.version_tag }}"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          ZIPALIGN="$(ls -1 "${SDK_ROOT}"/build-tools/*/zipalign 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [[ -z "${ZIPALIGN}" ]]; then
+            ZIPALIGN="$(command -v zipalign || true)"
+          fi
+          if [[ -z "${ZIPALIGN}" ]]; then
+            echo "::error::zipalign not found for 16 KB alignment verification."
+            exit 1
+          fi
+
+          READELF_BIN="$(ls -1 "${SDK_ROOT}"/ndk/*/toolchains/llvm/prebuilt/*/bin/llvm-readelf 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [[ -z "${READELF_BIN}" ]]; then
+            READELF_BIN="$(command -v llvm-readelf || command -v readelf || true)"
+          fi
+          if [[ -z "${READELF_BIN}" ]]; then
+            echo "::error::llvm-readelf / readelf not found for 16 KB ELF verification."
+            exit 1
+          fi
+
+          VERIFY_TMP="$(mktemp -d)"
+          trap 'rm -rf "${VERIFY_TMP}"' EXIT
+
+          for abi in arm64-v8a x86_64; do
+            APK_FILE="dist/Pomelo-${VERSION_TAG}-${abi}.apk"
+            echo "Checking ZIP 16 KB alignment: ${APK_FILE}"
+            "${ZIPALIGN}" -c -P 16 4 "${APK_FILE}"
+
+            ABI_DIR="${VERIFY_TMP}/${abi}"
+            mkdir -p "${ABI_DIR}"
+            unzip -q -o "${APK_FILE}" "lib/${abi}/*.so" -d "${ABI_DIR}"
+            for so in "${ABI_DIR}/lib/${abi}"/*.so; do
+              LOAD_ALIGNS="$("${READELF_BIN}" -lW "${so}" | awk '$1 == "LOAD" { print $NF }')"
+              if [[ -z "${LOAD_ALIGNS}" ]]; then
+                echo "::error::No LOAD segments found in ${so}"
+                exit 1
+              fi
+              for align_hex in ${LOAD_ALIGNS}; do
+                align_dec=$((align_hex))
+                if (( align_dec < 16384 || align_dec % 16384 != 0 )); then
+                  echo "::error::${abi}/$(basename "${so}") has non-16KB LOAD alignment: ${align_hex}"
+                  exit 1
+                fi
+              done
+              echo "  OK $(basename "${so}"): ${LOAD_ALIGNS//$'\n'/ }"
+            done
+          done
 
       - name: Build Google Play AAB
         if: steps.meta.outputs.is_tag_release == 'true' || inputs.build_play_aab == true

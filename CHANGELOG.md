@@ -10,6 +10,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.0.7] - 2026-12-03
+
+### Added
+- **Automated 16 KB Alignment CI Gate**: Added `llvm-readelf` ELF segment alignment checks in `core/scripts/build_android.sh` and `zipalign -c -P 16` + `readelf` verification in `android-release.yml` to block any misaligned APK before release.
+
+### Fixed
+- **16 KB Page-Size ELF Alignment (`libgojni.so`)**: Enforced Android NDK `28.2.13676358` and `-Wl,-z,max-page-size=16384` linker flags in `core/scripts/build_android.sh` and `android-release.yml` so 64-bit `mihomo-core.aar` (`arm64-v8a` / `x86_64`) native libraries are natively 16 KB page-size aligned for Android 15/16 devices and Google Play compliance.
+
+---
+
 ## [1.0.6] - 2026-12-03
 
 ### Added
@@ -78,7 +88,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 - Initial open-source release of **Pomelo** (GPL-3.0) built with Flutter and `mihomo` (Clash.Meta) `v1.19.34`, featuring TUN routing, multi-protocol support (`VLESS`, `VMess`, `Trojan`, `Shadowsocks`, `Hysteria2`, `TUIC`, `WireGuard`), Clash YAML & share-link subscription management, Per-App Proxy, real-time throughput/connections/logs telemetry, and Android Quick Settings Tile, Widget, and Launcher Shortcuts.
 
-[Unreleased]: https://github.com/ivan0525/Pomelo/compare/v1.0.6...HEAD
+[Unreleased]: https://github.com/ivan0525/Pomelo/compare/v1.0.7...HEAD
+[1.0.7]: https://github.com/ivan0525/Pomelo/compare/v1.0.6...v1.0.7
 [1.0.6]: https://github.com/ivan0525/Pomelo/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/ivan0525/Pomelo/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/ivan0525/Pomelo/compare/v1.0.2...v1.0.4
