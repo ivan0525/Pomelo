@@ -244,3 +244,27 @@ rules:
 		t.Fatalf("expected optimized runtime config to validate with bundled geo assets, got: %s", errMsg)
 	}
 }
+
+func TestNotifyNetworkChanged(t *testing.T) {
+	// Safe when core is stopped
+	NotifyNetworkChanged("192.168.1.1,223.5.5.5", false)
+	NotifyNetworkChanged("", true)
+
+	// Safe when core is running with connection reset
+	tmpDir := t.TempDir()
+	cfgPath := filepath.Join(tmpDir, "runtime.yaml")
+	if err := os.WriteFile(cfgPath, []byte(minimalValidConfig), 0o600); err != nil {
+		t.Fatalf("write runtime config: %v", err)
+	}
+	if err := Start(tmpDir, cfgPath, "127.0.0.1:29192", "pomelo-net-secret", 0); err != nil {
+		t.Fatalf("Start failed: %v", err)
+	}
+	defer func() {
+		if err := Stop(); err != nil {
+			t.Errorf("Stop failed: %v", err)
+		}
+	}()
+
+	NotifyNetworkChanged("10.0.0.1, 119.29.29.29", false)
+	NotifyNetworkChanged("", true)
+}

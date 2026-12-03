@@ -85,6 +85,18 @@ class AppStrings {
       : '已切换至 $profileName · $nodeName';
   String testingGroupToast(String groupName) =>
       isEn ? 'Testing [$groupName]...' : '正在测速 [$groupName]...';
+  String get sortByLatencyOn =>
+      isEn ? 'Sorted by latency' : '已按延迟从低到高排序';
+  String get sortByDefault =>
+      isEn ? 'Restored default order' : '已恢复默认节点顺序';
+  String get hideTimeoutOn =>
+      isEn ? 'Hiding timed-out nodes' : '已隐藏超时节点';
+  String get hideTimeoutOff =>
+      isEn ? 'Showing all nodes' : '已显示全部节点';
+  String testingProfileToast(String name) =>
+      isEn ? 'Testing $name...' : '正在测速 $name...';
+  String get noMatchingNodes =>
+      isEn ? 'No matching nodes' : '没有匹配的节点';
 
   // Profiles
   String get profilesTitle => isEn ? 'Profiles' : '订阅配置';
@@ -93,8 +105,8 @@ class AppStrings {
   String get profileNameHint =>
       isEn ? 'Profile name (optional)' : '配置名称（可选，默认自动识别）';
   String get profileUrlHint => isEn
-      ? 'Paste subscription URL or ss/vmess/vless/trojan/hy2 links'
-      : '粘贴订阅链接或 ss/vmess/vless/trojan/hy2 节点';
+      ? 'Paste subscription URL or ss/vmess/vless/trojan/hy2/tuic/wg links'
+      : '粘贴订阅链接或 ss/vmess/vless/trojan/hy2/tuic/wg 节点';
   String get pasteLinkBtn => isEn ? 'Paste' : '粘贴链接';
   String get scanQrBtn => isEn ? 'Scan QR' : '扫码导入';
   String get localFileBtn => isEn ? 'Local File' : '本地文件';

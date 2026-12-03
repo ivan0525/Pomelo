@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature
         android:name="android.hardware.camera"
@@ -58,7 +59,7 @@
         <service
             android:name=".PomeloTileService"
             android:exported="true"
-            android:icon="@android:drawable/ic_lock_lock"
+            android:icon="@drawable/ic_stat_pomelo"
             android:label="Pomelo"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
@@ -69,7 +70,7 @@
         <receiver
             android:name=".PomeloAppWidgetProvider"
             android:exported="true"
-            android:label="Pomelo 快捷开关">
+            android:label="@string/widget_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.pomelo.pomelo.widget.ACTION_TOGGLE" />

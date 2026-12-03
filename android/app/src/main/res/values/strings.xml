@@ -4,4 +4,14 @@
     <string name="shortcut_toggle_long">Toggle VPN Connection</string>
     <string name="shortcut_scan_short">Scan QR</string>
     <string name="shortcut_scan_long">Scan QR Code</string>
+    <string name="widget_label">Pomelo Quick Toggle</string>
+    <string name="tile_status_connected">Connected</string>
+    <string name="tile_status_connecting">Connecting...</string>
+    <string name="tile_status_disconnected">Disconnected</string>
+    <string name="widget_status_connected">Connected · TUN Active</string>
+    <string name="widget_status_connecting">Connecting...</string>
+    <string name="widget_status_disconnected">Disconnected</string>
+    <string name="widget_action_connect">Connect</string>
+    <string name="widget_action_disconnect">Disconnect</string>
+    <string name="widget_action_stop">Stop</string>
 </resources>

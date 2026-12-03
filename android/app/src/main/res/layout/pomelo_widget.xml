@@ -38,7 +38,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:text="未连接"
+            android:text="@string/widget_status_disconnected"
             android:textColor="#7A7467"
             android:textSize="12sp" />
     </LinearLayout>
@@ -52,7 +52,7 @@
         android:paddingEnd="14dp"
         android:paddingTop="7dp"
         android:paddingBottom="7dp"
-        android:text="连接"
+        android:text="@string/widget_action_connect"
         android:textColor="#2D2A24"
         android:textSize="12sp"
         android:textStyle="bold" />

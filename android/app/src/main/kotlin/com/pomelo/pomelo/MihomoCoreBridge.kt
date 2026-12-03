@@ -106,4 +106,16 @@ object MihomoCoreBridge {
         val res = method.invoke(null, homeDir, configPath) as? String
         return if (res.isNullOrEmpty()) null else res
     }
+
+    fun notifyNetworkChanged(dnsServers: List<String>, resetConnections: Boolean) {
+        runCatching {
+            val cls = coreClassOrNull() ?: return
+            val method = cls.getMethod(
+                "notifyNetworkChanged",
+                String::class.java,
+                Boolean::class.javaPrimitiveType
+            )
+            method.invoke(null, dnsServers.joinToString(","), resetConnections)
+        }
+    }
 }

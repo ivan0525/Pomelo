@@ -31,8 +31,12 @@ class PomeloTileService : TileService() {
             }
             startService(stopIntent)
         } else {
-            // Open MainActivity so Flutter prepares runtime config and VPN permission if needed.
+            if (PomeloVpnService.tryStartLastConfigFromBackground(this)) {
+                return
+            }
+            // Fall back to MainActivity so Flutter prepares runtime config or requests VPN permission.
             val launchIntent = Intent(this, MainActivity::class.java).apply {
+                action = MainActivity.ACTION_SHORTCUT_TOGGLE_VPN
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -57,19 +61,19 @@ class PomeloTileService : TileService() {
             "connected" -> {
                 tile.state = Tile.STATE_ACTIVE
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    tile.subtitle = "已连接"
+                    tile.subtitle = getString(R.string.tile_status_connected)
                 }
             }
             "connecting" -> {
                 tile.state = Tile.STATE_ACTIVE
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    tile.subtitle = "连接中..."
+                    tile.subtitle = getString(R.string.tile_status_connecting)
                 }
             }
             else -> {
                 tile.state = Tile.STATE_INACTIVE
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    tile.subtitle = "未连接"
+                    tile.subtitle = getString(R.string.tile_status_disconnected)
                 }
             }
         }

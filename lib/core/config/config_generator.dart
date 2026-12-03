@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 
 import 'package:yaml/yaml.dart';
@@ -6,6 +7,17 @@ import 'package:yaml_edit/yaml_edit.dart';
 
 import '../models/proxy_models.dart';
 import '../models/settings_models.dart';
+
+ParsedProxiesPreview _parseProxiesPreviewEntry(
+  ({String rawYaml, bool isEn}) args,
+) =>
+    const ConfigGenerator().parseProxiesPreview(args.rawYaml, isEn: args.isEn);
+
+String _generateRuntimeYamlEntry(
+  ({String rawYaml, RuntimeConfigOptions options, bool isEn}) args,
+) =>
+    const ConfigGenerator()
+        .generateRuntimeYaml(args.rawYaml, args.options, isEn: args.isEn);
 
 class ParsedProxiesPreview {
   const ParsedProxiesPreview({
@@ -57,6 +69,8 @@ class RuntimeConfigOptions {
 /// to produce a hardened `runtime.yaml` ready for mobile execution.
 class ConfigGenerator {
   const ConfigGenerator();
+
+  static const int _isolateThresholdBytes = 16384;
 
   static const _secretChars =
       'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -613,5 +627,36 @@ class ConfigGenerator {
     }
 
     return editor.toString();
+  }
+
+  /// Offloads preview parsing to a background isolate when [rawYaml] is large.
+  Future<ParsedProxiesPreview> parseProxiesPreviewAsync(
+    String rawYaml, {
+    bool isEn = false,
+  }) async {
+    if (rawYaml.length <= _isolateThresholdBytes) {
+      return parseProxiesPreview(rawYaml, isEn: isEn);
+    }
+    return Isolate.run(
+      () => _parseProxiesPreviewEntry((rawYaml: rawYaml, isEn: isEn)),
+    );
+  }
+
+  /// Offloads runtime YAML generation to a background isolate when [rawYaml] is large.
+  Future<String> generateRuntimeYamlAsync(
+    String rawYaml,
+    RuntimeConfigOptions options, {
+    bool isEn = false,
+  }) async {
+    if (rawYaml.length <= _isolateThresholdBytes) {
+      return generateRuntimeYaml(rawYaml, options, isEn: isEn);
+    }
+    return Isolate.run(
+      () => _generateRuntimeYamlEntry((
+        rawYaml: rawYaml,
+        options: options,
+        isEn: isEn,
+      )),
+    );
   }
 }

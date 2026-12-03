@@ -1110,17 +1110,36 @@ class _ConnectionsAndLogsSheetState
   int _tabIndex = 0;
   String _connQuery = '';
   String _logLevelFilter = 'all';
+  PomeloController? _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = ref.read(pomeloControllerProvider.notifier);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _controller?.beginInspectingTelemetry();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller?.endInspectingTelemetry();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.pomelo;
-    final runtime = ref.watch(pomeloControllerProvider);
+    final connections = ref.watch(pomeloConnectionsProvider);
+    final logs = ref.watch(pomeloLogsProvider);
     final s = AppStrings.of(context, ref.watch(settingsProvider).locale);
     final controller = ref.read(pomeloControllerProvider.notifier);
 
     final filteredConnections = _connQuery.isEmpty
-        ? runtime.connections
-        : runtime.connections.where((conn) {
+        ? connections
+        : connections.where((conn) {
             final q = _connQuery.toLowerCase();
             final localizedChain =
                 conn.chains.reversed.map(s.localizeGroupName).join(' → ');
@@ -1131,10 +1150,8 @@ class _ConnectionsAndLogsSheetState
           }).toList();
 
     final filteredLogs = _logLevelFilter == 'all'
-        ? runtime.logs
-        : runtime.logs
-            .where((l) => l.type.toLowerCase() == _logLevelFilter)
-            .toList();
+        ? logs
+        : logs.where((l) => l.type.toLowerCase() == _logLevelFilter).toList();
 
     return Container(
       height: MediaQuery.of(context).size.height * 0.80,
@@ -1170,7 +1187,7 @@ class _ConnectionsAndLogsSheetState
               ),
               Row(
                 children: [
-                  if (_tabIndex == 0 && runtime.connections.isNotEmpty)
+                  if (_tabIndex == 0 && connections.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: PomeloPillButton(
@@ -1183,7 +1200,7 @@ class _ConnectionsAndLogsSheetState
                         },
                       ),
                     ),
-                  if (_tabIndex == 1 && runtime.logs.isNotEmpty)
+                  if (_tabIndex == 1 && logs.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: PomeloPillButton(

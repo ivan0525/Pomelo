@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/config/share_link_converter.dart';
 import '../core/models/profile_models.dart';
+import '../core/models/vpn_models.dart';
 import '../l10n/app_strings.dart';
 import '../state/pomelo_providers.dart';
 import '../theme/pomelo_theme.dart';
@@ -369,7 +370,20 @@ class _ProfilesPageState extends ConsumerState<ProfilesPage> {
                 onEdit: () => _openEditProfileSheet(context, profile, isActive),
                 onViewYaml: () => _openYamlViewerSheet(context, profile),
                 onDelete: () async {
+                  final wasActive = isActive;
+                  final vpnStatus =
+                      ref.read(pomeloControllerProvider).vpnStatus;
+                  final wasRunning = vpnStatus == VpnStatus.connected ||
+                      vpnStatus == VpnStatus.connecting;
+
                   await notifier.deleteProfile(profile.id);
+                  if (wasActive && wasRunning) {
+                    if (ref.read(profilesProvider).activeProfile != null) {
+                      await controller.reloadActiveProfile();
+                    } else {
+                      await controller.disconnect();
+                    }
+                  }
                   if (context.mounted) {
                     PomeloToast.show(context, s.deletedProfile(profile.name));
                   }

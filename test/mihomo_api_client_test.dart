@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -5,6 +6,35 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pomelo/core/api/mihomo_api_client.dart';
 import 'package:pomelo/core/models/proxy_models.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
+
+class _FakeWebSocketSink implements WebSocketSink {
+  bool closed = false;
+
+  @override
+  Future<void> close([int? closeCode, String? closeReason]) async {
+    closed = true;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeWebSocketChannel implements WebSocketChannel {
+  _FakeWebSocketChannel(this._controller, this._sink);
+
+  final StreamController<dynamic> _controller;
+  final _FakeWebSocketSink _sink;
+
+  @override
+  Stream<dynamic> get stream => _controller.stream;
+
+  @override
+  WebSocketSink get sink => _sink;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class _MockAdapter implements HttpClientAdapter {
   _MockAdapter(this.handler);
@@ -189,6 +219,54 @@ void main() {
       expect(rules.length, 1);
       expect(rules.first.displayText, 'DOMAIN-SUFFIX,openai.com');
       expect(rules.first.proxy, '🤖 AI 专用');
+    });
+
+    test('watchTraffic reconnects automatically after stream close and stops on cancel', () async {
+      final controllers = <StreamController<dynamic>>[];
+      final sinks = <_FakeWebSocketSink>[];
+      var connectCount = 0;
+
+      final client = MihomoApiClient(
+        baseUrl: '127.0.0.1:19090',
+        secret: 'sec',
+        wsReconnectInitialDelay: const Duration(milliseconds: 10),
+        wsReconnectMaxDelay: const Duration(milliseconds: 20),
+        webSocketFactory: (_) {
+          connectCount++;
+          final ctrl = StreamController<dynamic>();
+          final sink = _FakeWebSocketSink();
+          controllers.add(ctrl);
+          sinks.add(sink);
+          return _FakeWebSocketChannel(ctrl, sink);
+        },
+      );
+
+      final downValues = <int>[];
+      final sub = client.watchTraffic().listen((sample) {
+        downValues.add(sample.downBytesPerSec);
+      });
+
+      expect(connectCount, 1);
+      controllers[0].add('{"up": 100, "down": 250}');
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      expect(downValues, [250]);
+
+      // Simulate unexpected WebSocket disconnect
+      await controllers[0].close();
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+
+      expect(connectCount, greaterThanOrEqualTo(2));
+      controllers[1].add('{"up": 300, "down": 900}');
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      expect(downValues, [250, 900]);
+
+      await sub.cancel();
+      expect(sinks.last.closed, isTrue);
+
+      final countAfterCancel = connectCount;
+      await controllers[1].close();
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+      expect(connectCount, countAfterCancel);
     });
   });
 }

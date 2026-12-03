@@ -17,12 +17,14 @@ class DashboardPage extends ConsumerStatefulWidget {
 }
 
 class _DashboardPageState extends ConsumerState<DashboardPage>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _pulseController;
+  bool _isAppForeground = true;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2400),
@@ -31,14 +33,24 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pulseController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final active = state == AppLifecycleState.resumed;
+    if (_isAppForeground != active && mounted) {
+      setState(() => _isAppForeground = active);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final c = context.pomelo;
     final runtime = ref.watch(pomeloControllerProvider);
+    final isDashboardVisible = ref.watch(activeTabProvider.select((i) => i == 0));
     final settings = ref.watch(settingsProvider);
     final profilesState = ref.watch(profilesProvider);
     final controller = ref.read(pomeloControllerProvider.notifier);
@@ -67,9 +79,11 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
                     .contains('${activeProfile.id}::$activeNodeName')));
     final hasProfile = profilesState.profiles.isNotEmpty;
 
-    if (runtime.isConnected && !_pulseController.isAnimating) {
+    final shouldPulse =
+        runtime.isConnected && isDashboardVisible && _isAppForeground;
+    if (shouldPulse && !_pulseController.isAnimating) {
       _pulseController.repeat();
-    } else if (!runtime.isConnected && _pulseController.isAnimating) {
+    } else if (!shouldPulse && _pulseController.isAnimating) {
       _pulseController.stop();
     }
 
@@ -195,23 +209,33 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
                                   ),
                                 ),
                                 const SizedBox(height: 2),
-                                Text(
-                                  runtime.isConnected
-                                      ? formatDuration(runtime.elapsed)
-                                      : (runtime.isConnecting
-                                          ? s.creatingTun
-                                          : s.vpnStopped),
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                    color: (runtime.isConnected
-                                            ? Colors.white
-                                            : c.textSecondary)
-                                        .withValues(alpha: 0.88),
-                                  ),
+                                Consumer(
+                                  builder: (context, ref, _) {
+                                    final elapsed = runtime.isConnected
+                                        ? ref.watch(
+                                            pomeloTelemetryProvider
+                                                .select((t) => t.elapsed),
+                                          )
+                                        : Duration.zero;
+                                    return Text(
+                                      runtime.isConnected
+                                          ? formatDuration(elapsed)
+                                          : (runtime.isConnecting
+                                              ? s.creatingTun
+                                              : s.vpnStopped),
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                        color: (runtime.isConnected
+                                                ? Colors.white
+                                                : c.textSecondary)
+                                            .withValues(alpha: 0.88),
+                                      ),
+                                    );
+                                  },
                                 ),
                               ],
                             ),
@@ -405,32 +429,45 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
         const SizedBox(height: 14),
 
         // Dual real-time speed cards
-        Row(
-          children: [
-            Expanded(
-              child: _SpeedCard(
-                label: s.downloadSpeed,
-                icon: Icons.arrow_downward_rounded,
-                accentColor: c.accentMintDark,
-                lineColor: c.accentMint,
-                speedText: formatBytes(runtime.downBytesPerSec, perSecond: true),
-                totalText: '${s.sessionUsed} ${formatBytes(runtime.downTotalBytes)}',
-                history: runtime.downHistory,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _SpeedCard(
-                label: s.uploadSpeed,
-                icon: Icons.arrow_upward_rounded,
-                accentColor: c.accentBlue,
-                lineColor: c.accentBlue,
-                speedText: formatBytes(runtime.upBytesPerSec, perSecond: true),
-                totalText: '${s.sessionUsed} ${formatBytes(runtime.upTotalBytes)}',
-                history: runtime.upHistory,
-              ),
-            ),
-          ],
+        Consumer(
+          builder: (context, ref, _) {
+            final telemetry = ref.watch(pomeloTelemetryProvider);
+            return Row(
+              children: [
+                Expanded(
+                  child: _SpeedCard(
+                    label: s.downloadSpeed,
+                    icon: Icons.arrow_downward_rounded,
+                    accentColor: c.accentMintDark,
+                    lineColor: c.accentMint,
+                    speedText: formatBytes(
+                      telemetry.downBytesPerSec,
+                      perSecond: true,
+                    ),
+                    totalText:
+                        '${s.sessionUsed} ${formatBytes(telemetry.downTotalBytes)}',
+                    history: telemetry.downHistory,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _SpeedCard(
+                    label: s.uploadSpeed,
+                    icon: Icons.arrow_upward_rounded,
+                    accentColor: c.accentBlue,
+                    lineColor: c.accentBlue,
+                    speedText: formatBytes(
+                      telemetry.upBytesPerSec,
+                      perSecond: true,
+                    ),
+                    totalText:
+                        '${s.sessionUsed} ${formatBytes(telemetry.upTotalBytes)}',
+                    history: telemetry.upHistory,
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ],
     );

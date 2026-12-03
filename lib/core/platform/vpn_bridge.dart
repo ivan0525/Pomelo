@@ -43,6 +43,19 @@ class VpnBridge {
     return granted == true;
   }
 
+  /// Requests Android 13+ notification permission so the foreground VPN service
+  /// notification and one-tap Disconnect action can remain visible.
+  Future<bool> requestNotificationPermission() async {
+    try {
+      final granted = await _methodChannel.invokeMethod<bool>(
+        'requestNotificationPermission',
+      );
+      return granted ?? true;
+    } on MissingPluginException {
+      return true;
+    }
+  }
+
   /// Starts the native VPN tunnel and mihomo core with the prepared runtime config.
   Future<VpnState> startVpn(VpnStartConfig config) async {
     final result = await _methodChannel.invokeMapMethod<Object?, Object?>(

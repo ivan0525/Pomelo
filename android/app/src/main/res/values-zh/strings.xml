@@ -4,4 +4,14 @@
     <string name="shortcut_toggle_long">切换代理连接</string>
     <string name="shortcut_scan_short">扫描二维码</string>
     <string name="shortcut_scan_long">扫描二维码导入</string>
+    <string name="widget_label">Pomelo 快捷开关</string>
+    <string name="tile_status_connected">已连接</string>
+    <string name="tile_status_connecting">连接中...</string>
+    <string name="tile_status_disconnected">未连接</string>
+    <string name="widget_status_connected">已连接 · TUN 运行中</string>
+    <string name="widget_status_connecting">正在连接...</string>
+    <string name="widget_status_disconnected">未连接</string>
+    <string name="widget_action_connect">连接</string>
+    <string name="widget_action_disconnect">断开</string>
+    <string name="widget_action_stop">停止</string>
 </resources>

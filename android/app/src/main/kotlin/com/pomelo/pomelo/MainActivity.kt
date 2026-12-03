@@ -34,7 +34,8 @@ class MainActivity : FlutterActivity() {
         private const val REQ_VPN_PERMISSION = 4096
         private const val REQ_PICK_YAML = 4097
         private const val REQ_APP_UPDATE = 4098
-        private const val ACTION_SHORTCUT_TOGGLE_VPN = "com.pomelo.pomelo.shortcut.TOGGLE_VPN"
+        private const val REQ_NOTIFICATION_PERMISSION = 4099
+        const val ACTION_SHORTCUT_TOGGLE_VPN = "com.pomelo.pomelo.shortcut.TOGGLE_VPN"
         private const val ACTION_SHORTCUT_SCAN_QR = "com.pomelo.pomelo.shortcut.SCAN_QR"
     }
 
@@ -44,6 +45,7 @@ class MainActivity : FlutterActivity() {
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingPickFileResult: MethodChannel.Result? = null
     private var pendingUpdateFlowResult: MethodChannel.Result? = null
+    private var pendingNotificationPermissionResult: MethodChannel.Result? = null
     private var stateEventSink: EventChannel.EventSink? = null
     private var pendingDeepLink: String? = null
     private var pendingShortcutAction: String? = null
@@ -153,10 +155,29 @@ class MainActivity : FlutterActivity() {
                 if (intent == null) {
                     result.success(true)
                 } else {
+                    pendingPermissionResult?.success(false)
                     pendingPermissionResult = result
                     @Suppress("DEPRECATION")
                     startActivityForResult(intent, REQ_VPN_PERMISSION)
                 }
+            }
+            "requestNotificationPermission" -> {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                    result.success(true)
+                    return
+                }
+                if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    result.success(true)
+                    return
+                }
+                pendingNotificationPermissionResult?.success(false)
+                pendingNotificationPermissionResult = result
+                requestPermissions(
+                    arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+                    REQ_NOTIFICATION_PERMISSION
+                )
             }
             "startVpn" -> {
                 val args = call.arguments as? Map<*, *> ?: emptyMap<String, Any?>()
@@ -252,6 +273,7 @@ class MainActivity : FlutterActivity() {
                 result.success(action)
             }
             "pickLocalYamlFile" -> {
+                pendingPickFileResult?.success(null)
                 pendingPickFileResult = result
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
@@ -358,6 +380,7 @@ class MainActivity : FlutterActivity() {
                             info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE)
                         ) {
                             try {
+                                pendingUpdateFlowResult?.success(false)
                                 pendingUpdateFlowResult = result
                                 @Suppress("DEPRECATION")
                                 appUpdateManager.startUpdateFlowForResult(
@@ -406,6 +429,19 @@ class MainActivity : FlutterActivity() {
                 }
             }
             else -> result.notImplemented()
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_NOTIFICATION_PERMISSION) {
+            val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+            pendingNotificationPermissionResult?.success(granted)
+            pendingNotificationPermissionResult = null
         }
     }
 

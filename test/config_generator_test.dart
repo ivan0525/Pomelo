@@ -298,5 +298,48 @@ rules:
       expect(picked, isNot(equals(occupied.port)));
       expect(picked, inInclusiveRange(1024, 65535));
     });
+
+    test('parseProxiesPreviewAsync and generateRuntimeYamlAsync handle large YAML via isolate', () async {
+      final buf = StringBuffer()..writeln('proxies:');
+      final names = <String>[];
+      for (var i = 0; i < 200; i++) {
+        final name = 'Node-$i-LargeProfile';
+        names.add(name);
+        buf.writeln('  - name: "$name"');
+        buf.writeln('    type: vless');
+        buf.writeln('    server: s$i.example.com');
+        buf.writeln('    port: 443');
+        buf.writeln('    uuid: 11111111-1111-1111-1111-111111111111');
+      }
+      buf.writeln('proxy-groups:');
+      buf.writeln('  - name: "Proxy"');
+      buf.writeln('    type: select');
+      buf.writeln('    proxies:');
+      for (final name in names) {
+        buf.writeln('      - "$name"');
+      }
+      buf.writeln('rules:');
+      buf.writeln('  - MATCH,Proxy');
+
+      final largeYaml = buf.toString();
+      expect(largeYaml.length, greaterThan(16384));
+
+      final preview =
+          await generator.parseProxiesPreviewAsync(largeYaml, isEn: true);
+      expect(preview.leafOrder.length, 200);
+      expect(preview.groupOrder, ['Proxy']);
+
+      final runtimeYaml = await generator.generateRuntimeYamlAsync(
+        largeYaml,
+        const RuntimeConfigOptions(
+          controllerAddress: '127.0.0.1:24567',
+          controllerSecret: 'sec',
+          settings: AppSettings(),
+        ),
+        isEn: true,
+      );
+      expect(runtimeYaml, isNot(contains(r'\/')));
+      expect(generator.validateRawYaml(runtimeYaml).isValid, isTrue);
+    });
   });
 }

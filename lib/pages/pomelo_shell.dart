@@ -153,10 +153,17 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final controller = ref.read(pomeloControllerProvider.notifier);
     if (state == AppLifecycleState.resumed) {
+      controller.setForegroundActive(true);
+      unawaited(controller.syncOnAppResume());
       _checkDeepLink();
       _checkShortcutAction();
       _runAutoRefresh();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      controller.setForegroundActive(false);
     }
   }
 

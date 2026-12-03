@@ -41,8 +41,12 @@ class MihomoApiClient {
     required String baseUrl,
     required String secret,
     Dio? dio,
+    WebSocketChannel Function(Uri uri)? webSocketFactory,
+    this.wsReconnectInitialDelay = const Duration(seconds: 1),
+    this.wsReconnectMaxDelay = const Duration(seconds: 5),
   })  : _baseUrl = _normalizeBaseUrl(baseUrl),
         _secret = secret,
+        _webSocketFactory = webSocketFactory ?? WebSocketChannel.connect,
         _dio = dio ??
             Dio(
               BaseOptions(
@@ -58,6 +62,9 @@ class MihomoApiClient {
   final String _baseUrl;
   final String _secret;
   final Dio _dio;
+  final WebSocketChannel Function(Uri uri) _webSocketFactory;
+  final Duration wsReconnectInitialDelay;
+  final Duration wsReconnectMaxDelay;
 
   String get baseUrl => _baseUrl;
 
@@ -326,33 +333,76 @@ class MihomoApiClient {
     Map<String, String>? queryParameters,
   }) {
     final uri = buildWebSocketUri(path, queryParameters: queryParameters);
-    late WebSocketChannel channel;
-    late StreamController<Map<String, dynamic>> controller;
+    WebSocketChannel? channel;
     StreamSubscription<dynamic>? sub;
+    Timer? reconnectTimer;
+    var cancelled = false;
+    var retryDelay = wsReconnectInitialDelay;
+    late StreamController<Map<String, dynamic>> controller;
+    late void Function() connect;
 
-    controller = StreamController<Map<String, dynamic>>(
-      onListen: () {
-        channel = WebSocketChannel.connect(uri);
-        sub = channel.stream.listen(
-          (event) {
-            if (event is String) {
-              try {
-                final decoded = jsonDecode(event);
-                if (decoded is Map<String, dynamic>) {
+    void scheduleReconnect() {
+      if (cancelled || controller.isClosed) return;
+      if (reconnectTimer?.isActive == true) return;
+      final delay = retryDelay;
+      final nextMs = (retryDelay.inMilliseconds * 2).clamp(
+        wsReconnectInitialDelay.inMilliseconds,
+        wsReconnectMaxDelay.inMilliseconds,
+      );
+      retryDelay = Duration(milliseconds: nextMs);
+      reconnectTimer = Timer(delay, () {
+        reconnectTimer = null;
+        connect();
+      });
+    }
+
+    connect = () {
+      if (cancelled || controller.isClosed) return;
+      try {
+        channel = _webSocketFactory(uri);
+      } catch (_) {
+        scheduleReconnect();
+        return;
+      }
+      sub = channel!.stream.listen(
+        (event) {
+          if (event is String) {
+            try {
+              final decoded = jsonDecode(event);
+              if (decoded is Map<String, dynamic>) {
+                retryDelay = wsReconnectInitialDelay;
+                if (!controller.isClosed) {
                   controller.add(decoded);
                 }
-              } catch (_) {
-                // Ignore malformed frames
               }
+            } catch (_) {
+              // Ignore malformed frames
             }
-          },
-          onError: controller.addError,
-          onDone: controller.close,
-        );
-      },
+          }
+        },
+        onError: (_) {
+          sub = null;
+          channel = null;
+          scheduleReconnect();
+        },
+        onDone: () {
+          sub = null;
+          channel = null;
+          scheduleReconnect();
+        },
+      );
+    };
+
+    controller = StreamController<Map<String, dynamic>>(
+      onListen: connect,
       onCancel: () async {
+        cancelled = true;
+        reconnectTimer?.cancel();
+        reconnectTimer = null;
         await sub?.cancel();
-        await channel.sink.close();
+        sub = null;
+        await channel?.sink.close();
+        channel = null;
       },
     );
 

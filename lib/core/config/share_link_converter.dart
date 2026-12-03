@@ -32,6 +32,9 @@ class ShareLinkConverter {
     'trojan',
     'hy2',
     'hysteria2',
+    'tuic',
+    'wireguard',
+    'wg',
   };
 
   /// Returns true if the text looks like one or more proxy share links
@@ -269,6 +272,10 @@ class ShareLinkConverter {
     if (lower.startsWith('trojan://')) return _parseTrojan(line);
     if (lower.startsWith('hy2://') || lower.startsWith('hysteria2://')) {
       return _parseHysteria2(line);
+    }
+    if (lower.startsWith('tuic://')) return _parseTuic(line);
+    if (lower.startsWith('wireguard://') || lower.startsWith('wg://')) {
+      return _parseWireguard(line);
     }
     return null;
   }
@@ -905,6 +912,138 @@ class ShareLinkConverter {
       }
       if (_isTruthyFlag(q['insecure']) || _isTruthyFlag(q['allowInsecure'])) {
         node['skip-cert-verify'] = true;
+      }
+      return node;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Map<String, dynamic>? _parseTuic(String link) {
+    try {
+      final parts = _parseLinkResilient(link);
+      if (parts == null) return null;
+      final server = parts.host;
+      final port = parts.port > 0 ? parts.port : 443;
+      final auth = _safeDecodeComponent(parts.userInfo);
+      if (server.isEmpty || auth.isEmpty) return null;
+
+      final q = parts.query;
+      final name = parts.fragment.isNotEmpty ? parts.fragment : 'TUIC-$server';
+      final node = <String, dynamic>{
+        'name': name,
+        'type': 'tuic',
+        'server': server,
+        'port': port,
+        'udp': true,
+      };
+
+      final colonIdx = auth.indexOf(':');
+      if (colonIdx > 0) {
+        final uuid = auth.substring(0, colonIdx);
+        final password = auth.substring(colonIdx + 1);
+        if (uuid.isEmpty) return null;
+        node['uuid'] = uuid;
+        if (password.isNotEmpty) node['password'] = password;
+      } else {
+        node['token'] = auth;
+      }
+
+      if ((q['sni'] ?? '').isNotEmpty) node['sni'] = q['sni'];
+      final rawAlpn = q['alpn'] ?? '';
+      if (rawAlpn.isNotEmpty) {
+        final alpn = rawAlpn
+            .split(',')
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .toList();
+        if (alpn.isNotEmpty) node['alpn'] = alpn;
+      }
+      final cc = q['congestion_control'] ??
+          q['congestion-controller'] ??
+          q['cc'] ??
+          '';
+      if (cc.isNotEmpty) node['congestion-controller'] = cc;
+      final relayMode = q['udp_relay_mode'] ?? q['udp-relay-mode'] ?? '';
+      if (relayMode.isNotEmpty) node['udp-relay-mode'] = relayMode;
+      if (_isTruthyFlag(q['reduce_rtt'] ?? q['reduce-rtt'])) {
+        node['reduce-rtt'] = true;
+      }
+      if (_isTruthyFlag(q['disable_sni'] ?? q['disable-sni'])) {
+        node['disable-sni'] = true;
+      }
+      if (_isTruthyFlag(
+        q['allow_insecure'] ?? q['allowInsecure'] ?? q['insecure'],
+      )) {
+        node['skip-cert-verify'] = true;
+      }
+      return node;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Map<String, dynamic>? _parseWireguard(String link) {
+    try {
+      final parts = _parseLinkResilient(link);
+      if (parts == null) return null;
+      final server = parts.host;
+      final port = parts.port > 0 ? parts.port : 51820;
+      final privateKey = _safeDecodeComponent(parts.userInfo);
+      final q = parts.query;
+      final publicKey = q['publickey'] ?? q['public-key'] ?? q['pk'] ?? '';
+      if (server.isEmpty || privateKey.isEmpty || publicKey.isEmpty) {
+        return null;
+      }
+
+      final name = parts.fragment.isNotEmpty ? parts.fragment : 'WG-$server';
+      final node = <String, dynamic>{
+        'name': name,
+        'type': 'wireguard',
+        'server': server,
+        'port': port,
+        'private-key': privateKey,
+        'public-key': publicKey,
+        'udp': true,
+      };
+
+      final rawAddr = q['address'] ??
+          q['local_address'] ??
+          q['local-address'] ??
+          q['ip'] ??
+          '';
+      if (rawAddr.isNotEmpty) {
+        for (final item in rawAddr.split(',')) {
+          final addr = item.trim();
+          if (addr.isEmpty) continue;
+          if (addr.contains(':')) {
+            node.putIfAbsent('ipv6', () => addr);
+          } else {
+            node.putIfAbsent('ip', () => addr);
+          }
+        }
+      }
+      if ((q['ipv6'] ?? '').isNotEmpty) {
+        node['ipv6'] = q['ipv6']!.trim();
+      }
+
+      final psk = q['presharedkey'] ?? q['pre-shared-key'] ?? q['psk'] ?? '';
+      if (psk.isNotEmpty) node['pre-shared-key'] = psk;
+
+      final mtu = int.tryParse(q['mtu'] ?? '');
+      if (mtu != null && mtu > 0) node['mtu'] = mtu;
+
+      final rawReserved = q['reserved'] ?? '';
+      if (rawReserved.isNotEmpty) {
+        final bytes = rawReserved
+            .split(',')
+            .map((e) => int.tryParse(e.trim()))
+            .whereType<int>()
+            .where((b) => b >= 0 && b <= 255)
+            .toList();
+        if (bytes.length == 3) {
+          node['reserved'] = bytes;
+        }
       }
       return node;
     } catch (_) {

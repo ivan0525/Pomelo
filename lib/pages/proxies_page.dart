@@ -17,6 +17,8 @@ class ProxiesPage extends ConsumerStatefulWidget {
 class _ProxiesPageState extends ConsumerState<ProxiesPage> {
   String _searchQuery = '';
   bool _showSearch = false;
+  bool _sortByLatency = false;
+  bool _hideTimeout = false;
   final Set<String> _expandedProfileIds = {};
   List<String> _lastProfileIds = const [];
 
@@ -73,6 +75,32 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> {
                 ),
                 Row(
                   children: [
+                    _SmallHeaderIcon(
+                      icon: _hideTimeout
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                      active: _hideTimeout,
+                      onTap: () {
+                        setState(() => _hideTimeout = !_hideTimeout);
+                        PomeloToast.show(
+                          context,
+                          _hideTimeout ? s.hideTimeoutOn : s.hideTimeoutOff,
+                        );
+                      },
+                    ),
+                    const SizedBox(width: 6),
+                    _SmallHeaderIcon(
+                      icon: Icons.sort_rounded,
+                      active: _sortByLatency,
+                      onTap: () {
+                        setState(() => _sortByLatency = !_sortByLatency);
+                        PomeloToast.show(
+                          context,
+                          _sortByLatency ? s.sortByLatencyOn : s.sortByDefault,
+                        );
+                      },
+                    ),
+                    const SizedBox(width: 6),
                     _SmallHeaderIcon(
                       icon: _showSearch
                           ? Icons.search_off_rounded
@@ -190,11 +218,34 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> {
                   return node;
                 }).toList();
 
-                final visibleNodes = query.isEmpty
-                    ? nodes
+                var visibleNodes = query.isEmpty
+                    ? List<ProxyNode>.from(nodes)
                     : nodes
                         .where((n) => n.name.toLowerCase().contains(query))
                         .toList();
+
+                if (_hideTimeout) {
+                  visibleNodes = visibleNodes.where((n) {
+                    if (isActiveProfile && n.name == activeNodeName) {
+                      return true;
+                    }
+                    final d = n.latestDelay;
+                    return d == null || d > 0;
+                  }).toList();
+                }
+
+                if (_sortByLatency) {
+                  int latencyRank(ProxyNode n) {
+                    final d = n.latestDelay;
+                    if (d != null && d > 0) return d;
+                    if (d == null) return 1000000;
+                    return 2000000;
+                  }
+
+                  visibleNodes.sort(
+                    (a, b) => latencyRank(a).compareTo(latencyRank(b)),
+                  );
+                }
 
                 // When searching, hide subscriptions with zero matches and auto-expand matching ones
                 if (query.isNotEmpty && visibleNodes.isEmpty) {
@@ -209,6 +260,11 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> {
                         .firstOrNull
                         ?.latestDelay
                     : null;
+                final isTestingProfile = nodes.isNotEmpty &&
+                    nodes.any(
+                      (n) => runtime.testingNodes
+                          .contains('${profile.id}::${n.name}'),
+                    );
 
                 return _SubscriptionNodesCard(
                   profileId: profile.id,
@@ -220,6 +276,8 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> {
                   activeNodeDelay: selectedDelay,
                   isExpanded: isExpanded,
                   isActiveProfile: isActiveProfile,
+                  isTestingProfile: isTestingProfile,
+                  hideTimeoutActive: _hideTimeout,
                   strings: s,
                   onToggleExpand: () {
                     setState(() {
@@ -228,6 +286,17 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> {
                       }
                     });
                   },
+                  onTestProfile: nodes.isEmpty
+                      ? null
+                      : () async {
+                          PomeloToast.show(
+                            context,
+                            s.testingProfileToast(profile.name),
+                          );
+                          final msg = await controller
+                              .testProfileConnectivity(profile.id);
+                          if (context.mounted) PomeloToast.show(context, msg);
+                        },
                   onSelectNode: (nodeName) async {
                     final msg = await controller.selectSubscriptionNode(
                       profile.id,
@@ -255,8 +324,11 @@ class _SubscriptionNodesCard extends StatelessWidget {
     required this.activeNodeDelay,
     required this.isExpanded,
     required this.isActiveProfile,
+    required this.isTestingProfile,
+    required this.hideTimeoutActive,
     required this.strings,
     required this.onToggleExpand,
+    required this.onTestProfile,
     required this.onSelectNode,
   });
 
@@ -269,8 +341,11 @@ class _SubscriptionNodesCard extends StatelessWidget {
   final int? activeNodeDelay;
   final bool isExpanded;
   final bool isActiveProfile;
+  final bool isTestingProfile;
+  final bool hideTimeoutActive;
   final AppStrings strings;
   final VoidCallback onToggleExpand;
+  final VoidCallback? onTestProfile;
   final ValueChanged<String> onSelectNode;
 
   @override
@@ -373,6 +448,35 @@ class _SubscriptionNodesCard extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 8),
+                          if (onTestProfile != null) ...[
+                            GestureDetector(
+                              onTap: isTestingProfile ? null : onTestProfile,
+                              child: Container(
+                                width: 26,
+                                height: 26,
+                                decoration: BoxDecoration(
+                                  color: c.bgCardSoft,
+                                  shape: BoxShape.circle,
+                                ),
+                                alignment: Alignment.center,
+                                child: isTestingProfile
+                                    ? SizedBox(
+                                        width: 12,
+                                        height: 12,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 1.8,
+                                          color: c.accentYellowText,
+                                        ),
+                                      )
+                                    : Icon(
+                                        Icons.speed_rounded,
+                                        size: 14,
+                                        color: c.textSecondary,
+                                      ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                          ],
                           AnimatedRotation(
                             turns: isExpanded ? 0.5 : 0.0,
                             duration: const Duration(milliseconds: 220),
@@ -479,7 +583,9 @@ class _SubscriptionNodesCard extends StatelessWidget {
                       ),
                       child: Center(
                         child: Text(
-                          strings.providerNodesPending,
+                          totalCount > 0 && hideTimeoutActive
+                              ? strings.noMatchingNodes
+                              : strings.providerNodesPending,
                           style: TextStyle(
                             fontSize: 12,
                             color: c.textMuted,

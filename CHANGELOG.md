@@ -1,0 +1,81 @@
+# Changelog
+
+All notable changes to **Pomelo** are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+---
+
+## [Unreleased]
+
+### Added
+- **Network Handover Monitoring & Dynamic DNS Sync**: Registered Android `ConnectivityManager.NetworkCallback` inside `PomeloVpnService` to dynamically bind `setUnderlyingNetworks(...)` and invoke Go `NotifyNetworkChanged` (`core/android_cmfa.go`, `core/network_other.go`), synchronizing live network DNS servers, flushing interface/DNS caches, and closing stale connections across Wi-Fi / cellular switches. Added `ACCESS_NETWORK_STATE` permission in `AndroidManifest.xml`.
+- **Android 13+ Runtime Notification Permission Flow**: Added `requestNotificationPermission()` across `MainActivity`, `VpnBridge`, and `PomeloStorage` to prompt once for `POST_NOTIFICATIONS` on first connect without blocking VPN startup, ensuring persistent foreground service notifications and the one-tap **Disconnect** action remain visible.
+- **Automatic WebSocket Reconnection & Resume Sync**: Added exponential-backoff reconnection (`1s`–`5s`) for `/traffic`, `/connections`, and `/logs` streams in `MihomoApiClient`, paired with `PomeloController.syncOnAppResume()` on app resume.
+- **Direct Background One-Tap Toggle (Tile & Widget)**: Enabled `PomeloTileService` and `PomeloAppWidgetProvider` to start the VPN directly in the background (`ACTION_START_LAST`) when VPN permission and saved runtime configuration exist, falling back to `MainActivity` with `ACTION_SHORTCUT_TOGGLE_VPN` otherwise.
+- **Brand Notification Icon & Native Localization**: Added monochrome vector drawable `ic_stat_pomelo.xml` for VPN foreground notifications and the Quick Settings Tile, and localized all Android Quick Settings Tile and Home-Screen Widget strings into English (`values/strings.xml`) and Simplified Chinese (`values-zh/strings.xml`).
+- **Proxies Page Enhancements & Protocol Expansion**: Added latency sorting, hide timed-out nodes filtering (preserving the active node), and per-profile connectivity testing (`testProfileConnectivity`) in `ProxiesPage`, plus `tuic://` and `wireguard://` / `wg://` share-link parsing in `ShareLinkConverter`.
+- **Automated Test Coverage**: Added Go unit test `TestNotifyNetworkChanged` and Dart unit tests covering WebSocket auto-reconnect, `tuic://` / `wireguard://` / `wg://` conversion, and background-isolate YAML parsing/generation.
+
+### Performance
+- **Telemetry State Isolation**: Split high-frequency telemetry (`pomeloTelemetryProvider`, `pomeloConnectionsProvider`, `pomeloLogsProvider`) out of `PomeloRuntimeState` so per-second timer and speed updates only rebuild targeted widgets inside `DashboardPage` instead of triggering full-page rebuilds across tabs.
+- **On-Demand Inspector Streams & Power Gating**: Restricted `/connections` and `/logs` WebSocket streaming strictly to when the Connections & Logs sheet is open (`beginInspectingTelemetry()` / `endInspectingTelemetry()`), paused polling/WebSockets when backgrounded (`setForegroundActive`), and halted the hero pulse animation when off the Connect tab or in the background.
+- **Background Isolate YAML Processing & File-Stat Cache**: Offloaded large (>16 KB) YAML preview parsing and runtime configuration generation to `Isolate.run` (`parseProxiesPreviewAsync`, `generateRuntimeYamlAsync`) and introduced file-stat caching (`_readParsedPreviewFromFile`) to eliminate redundant disk reads and parsing.
+
+### Fixed
+- **Startup Timeout Cleanup**: Ensured native `stopVpn()` is invoked when core startup reaches the 60-second timeout so background services do not remain dangling.
+- **Active Profile Deletion Guard**: Automatically reloads the next available profile or disconnects cleanly if the user deletes the currently active profile while the VPN is connected or connecting.
+- **Native Callback Re-entrancy Protection**: Completed prior pending Android activity/permission result callbacks safely before starting new `prepareVpn`, `pickLocalYamlFile`, or `startFlexibleUpdate` requests in `MainActivity`.
+
+---
+
+## [1.0.5] - 2026-11-30
+
+### Changed
+- **Google Play `QUERY_ALL_PACKAGES` Compliance**: Removed `QUERY_ALL_PACKAGES` from `AndroidManifest.xml`, declared standard `<queries>` (`ACTION_MAIN` + `CATEGORY_LAUNCHER`), updated `MainActivity.getInstalledApps` to use `queryIntentActivities`, and updated `PRIVACY.md` and `docs/privacy.html`.
+- Added Google Play `FOREGROUND_SERVICE_SPECIAL_USE` compliance demo recording (`docs/store/play-fgs-demo.mp4`).
+
+### Fixed
+- **Runtime YAML Rule Slash Escaping**: Fixed `package:yaml_edit` JSON-escaping `/` as `\/` inside generated `rules` entries (which caused `mihomo` `hub.Parse` failures) by emitting single-quoted block YAML scalars, with regression assertions in `config_generator_test.dart`.
+
+---
+
+## [1.0.4] - 2026-11-30
+
+### Changed
+- **Streamlined Settings & Integrated About Sheet**: Removed redundant section headers and row subtitles in `SettingsPage`, and consolidated version info, live `mihomo` core version, Check for Updates, and Open-Source Licenses into an About sheet.
+- **Brand Icon Consistency**: Replaced default template launcher icons across Android `mipmap-*` and iOS `AppIcon` assets with Pomelo icons.
+
+### Fixed
+- **Search Keyboard Layout Inset**: Fixed soft keyboard overlap pushing up the floating bottom navigation bar in `ProxiesPage`, and added swipe-to-dismiss keyboard behavior.
+
+---
+
+## [1.0.2] - 2026-11-28
+
+### Performance
+- **DNS & Routing Latency Optimization**: Eliminated direct blocked-DoH `fallback` timeouts in `fake-ip` mode, configured `respect-rules: true` with `proxy-server-nameserver`, added `GEOSITE,cn,DIRECT` and `GEOSITE,geolocation-!cn` fast-paths, enabled `tcp-concurrent` and `find-process-mode: off`, and set Android `geodata-loader` to `standard`.
+
+### Fixed
+- **IPv6 TUN Alignment**: Aligned Android `PomeloVpnService` IPv6 address, DNS, and routes strictly with the `ipv6Enabled` setting.
+
+---
+
+## [1.0.1] - 2026-11-28
+
+### Fixed
+- **Offline First-Launch Geo Assets**: Bundled `geoip.metadb` and `geosite.dat` into application assets and copied them atomically into mihomo's home directory before startup, eliminating first-launch Geo database download failures.
+
+---
+
+## [1.0.0] - 2026-11-27
+
+### Added
+- Initial open-source release of **Pomelo** (GPL-3.0) built with Flutter and `mihomo` (Clash.Meta) `v1.19.34`, featuring TUN routing, multi-protocol support (`VLESS`, `VMess`, `Trojan`, `Shadowsocks`, `Hysteria2`, `TUIC`, `WireGuard`), Clash YAML & share-link subscription management, Per-App Proxy, real-time throughput/connections/logs telemetry, and Android Quick Settings Tile, Widget, and Launcher Shortcuts.
+
+[Unreleased]: https://github.com/ivan0525/Pomelo/compare/v1.0.5...HEAD
+[1.0.5]: https://github.com/ivan0525/Pomelo/compare/v1.0.4...v1.0.5
+[1.0.4]: https://github.com/ivan0525/Pomelo/compare/v1.0.2...v1.0.4
+[1.0.2]: https://github.com/ivan0525/Pomelo/compare/v1.0.1...v1.0.2
+[1.0.1]: https://github.com/ivan0525/Pomelo/compare/39dec08...v1.0.1
+[1.0.0]: https://github.com/ivan0525/Pomelo/releases/tag/v1.0.0

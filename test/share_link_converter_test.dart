@@ -181,6 +181,48 @@ vless://55555555-5555-5555-5555-555555555555@grpc.example.com:443?type=grpc&secu
       expect(generator.validateRawYaml(runtimeYaml).isValid, isTrue);
     });
 
+    test('parses tuic:// and wireguard:// / wg:// share links', () {
+      final links = [
+        'tuic://11111111-1111-1111-1111-111111111111:tuic-pass@tuic.example.com:8443?sni=tuic.example.com&alpn=h3&congestion_control=bbr&udp_relay_mode=native&reduce_rtt=1#TUIC-JP',
+        'wireguard://AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA%3D@wg.example.com:51820?publickey=BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB%3D&address=172.16.0.2/32,fd00::2/128&mtu=1420&reserved=1,2,3#WG-US',
+        'wg://CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC%3D@wg2.example.com:51820?public-key=DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD%3D&ip=10.0.0.2#WG-SG',
+      ].join('\n');
+
+      expect(ShareLinkConverter.looksLikeShareLinks(links), isTrue);
+      final yamlStr = converter.tryConvertToClashYaml(links, isEn: true);
+      expect(yamlStr, isNotNull);
+
+      final parsed = loadYaml(yamlStr!) as YamlMap;
+      final proxies = parsed['proxies'] as YamlList;
+      expect(proxies.length, 3);
+
+      final tuic = proxies[0] as YamlMap;
+      expect(tuic['name'], 'TUIC-JP');
+      expect(tuic['type'], 'tuic');
+      expect(tuic['uuid'], '11111111-1111-1111-1111-111111111111');
+      expect(tuic['password'], 'tuic-pass');
+      expect(tuic['congestion-controller'], 'bbr');
+      expect(tuic['udp-relay-mode'], 'native');
+      expect(tuic['reduce-rtt'], isTrue);
+      expect(tuic['alpn'], ['h3']);
+
+      final wg = proxies[1] as YamlMap;
+      expect(wg['name'], 'WG-US');
+      expect(wg['type'], 'wireguard');
+      expect(wg['server'], 'wg.example.com');
+      expect(wg['port'], 51820);
+      expect(wg['ip'], '172.16.0.2/32');
+      expect(wg['ipv6'], 'fd00::2/128');
+      expect(wg['mtu'], 1420);
+      expect(wg['reserved'], [1, 2, 3]);
+
+      final wg2 = proxies[2] as YamlMap;
+      expect(wg2['name'], 'WG-SG');
+      expect(wg2['ip'], '10.0.0.2');
+
+      expect(generator.validateRawYaml(yamlStr).isValid, isTrue);
+    });
+
     test('returns null for unrecognized text', () {
       expect(converter.tryConvertToClashYaml('just plain text'), isNull);
     });

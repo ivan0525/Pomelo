@@ -14,6 +14,7 @@ class PomeloStorage {
   static const _settingsKey = 'pomelo.settings.v1';
   static const _profilesKey = 'pomelo.profiles.v1';
   static const _activeProfileKey = 'pomelo.active_profile_id.v1';
+  static const _notifPromptedKey = 'pomelo.notif_prompted.v1';
 
   final SharedPreferences _prefs;
 
@@ -67,6 +68,12 @@ class PomeloStorage {
     } else {
       await _prefs.setString(_activeProfileKey, id);
     }
+  }
+
+  bool loadNotificationPrompted() => _prefs.getBool(_notifPromptedKey) ?? false;
+
+  Future<void> saveNotificationPrompted(bool value) async {
+    await _prefs.setBool(_notifPromptedKey, value);
   }
 
   Future<Directory> resolveHomeDir({String? sharedContainerDir}) async {

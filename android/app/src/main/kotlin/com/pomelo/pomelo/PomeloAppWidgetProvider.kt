@@ -35,9 +35,18 @@ class PomeloAppWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.pomelo_widget)
 
             val (statusText, actionText) = when (state.status) {
-                "connected" -> "已连接 · TUN 运行中" to "断开"
-                "connecting" -> "正在连接..." to "停止"
-                else -> "未连接" to "连接"
+                "connected" -> {
+                    context.getString(R.string.widget_status_connected) to
+                        context.getString(R.string.widget_action_disconnect)
+                }
+                "connecting" -> {
+                    context.getString(R.string.widget_status_connecting) to
+                        context.getString(R.string.widget_action_stop)
+                }
+                else -> {
+                    context.getString(R.string.widget_status_disconnected) to
+                        context.getString(R.string.widget_action_connect)
+                }
             }
 
             views.setTextViewText(R.id.widget_status, statusText)
@@ -89,7 +98,11 @@ class PomeloAppWidgetProvider : AppWidgetProvider() {
                 }
                 context.startService(stopIntent)
             } else {
+                if (PomeloVpnService.tryStartLastConfigFromBackground(context)) {
+                    return
+                }
                 val launchIntent = Intent(context, MainActivity::class.java).apply {
+                    action = MainActivity.ACTION_SHORTCUT_TOGGLE_VPN
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 context.startActivity(launchIntent)
