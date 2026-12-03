@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+---
+
+## [1.0.6] - 2026-12-03
+
 ### Added
 - **Network Handover Monitoring & Dynamic DNS Sync**: Registered Android `ConnectivityManager.NetworkCallback` inside `PomeloVpnService` to dynamically bind `setUnderlyingNetworks(...)` and invoke Go `NotifyNetworkChanged` (`core/android_cmfa.go`, `core/network_other.go`), synchronizing live network DNS servers, flushing interface/DNS caches, and closing stale connections across Wi-Fi / cellular switches. Added `ACCESS_NETWORK_STATE` permission in `AndroidManifest.xml`.
 - **Android 13+ Runtime Notification Permission Flow**: Added `requestNotificationPermission()` across `MainActivity`, `VpnBridge`, and `PomeloStorage` to prompt once for `POST_NOTIFICATIONS` on first connect without blocking VPN startup, ensuring persistent foreground service notifications and the one-tap **Disconnect** action remain visible.
@@ -16,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Brand Notification Icon & Native Localization**: Added monochrome vector drawable `ic_stat_pomelo.xml` for VPN foreground notifications and the Quick Settings Tile, and localized all Android Quick Settings Tile and Home-Screen Widget strings into English (`values/strings.xml`) and Simplified Chinese (`values-zh/strings.xml`).
 - **Proxies Page Enhancements & Protocol Expansion**: Added latency sorting, hide timed-out nodes filtering (preserving the active node), and per-profile connectivity testing (`testProfileConnectivity`) in `ProxiesPage`, plus `tuic://` and `wireguard://` / `wg://` share-link parsing in `ShareLinkConverter`.
 - **Automated Test Coverage**: Added Go unit test `TestNotifyNetworkChanged` and Dart unit tests covering WebSocket auto-reconnect, `tuic://` / `wireguard://` / `wg://` conversion, and background-isolate YAML parsing/generation.
+- **GitHub Actions CI & Automated Release**: Added `ci.yml` (`go test`, `flutter analyze`, `flutter test`) and `android-release.yml` (automated `mihomo-core.aar` build/cache, signed split APKs, Google Play AAB, and GitHub Release publishing).
 
 ### Performance
 - **Telemetry State Isolation**: Split high-frequency telemetry (`pomeloTelemetryProvider`, `pomeloConnectionsProvider`, `pomeloLogsProvider`) out of `PomeloRuntimeState` so per-second timer and speed updates only rebuild targeted widgets inside `DashboardPage` instead of triggering full-page rebuilds across tabs.
@@ -73,7 +78,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 - Initial open-source release of **Pomelo** (GPL-3.0) built with Flutter and `mihomo` (Clash.Meta) `v1.19.34`, featuring TUN routing, multi-protocol support (`VLESS`, `VMess`, `Trojan`, `Shadowsocks`, `Hysteria2`, `TUIC`, `WireGuard`), Clash YAML & share-link subscription management, Per-App Proxy, real-time throughput/connections/logs telemetry, and Android Quick Settings Tile, Widget, and Launcher Shortcuts.
 
-[Unreleased]: https://github.com/ivan0525/Pomelo/compare/v1.0.5...HEAD
+[Unreleased]: https://github.com/ivan0525/Pomelo/compare/v1.0.6...HEAD
+[1.0.6]: https://github.com/ivan0525/Pomelo/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/ivan0525/Pomelo/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/ivan0525/Pomelo/compare/v1.0.2...v1.0.4
 [1.0.2]: https://github.com/ivan0525/Pomelo/compare/v1.0.1...v1.0.2
