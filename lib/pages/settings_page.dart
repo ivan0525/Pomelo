@@ -139,10 +139,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
             if (!Platform.isIOS)
               _SettingsRow(
                 title: s.perAppTitle,
-                trailing: Icon(
-                  Icons.chevron_right_rounded,
-                  color: c.textMuted,
-                ),
+                trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
                 onTap: () => _openPerAppSheet(context),
               ),
             _SettingsRow(
@@ -161,8 +158,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
               _SettingsRow(
                 title: s.batteryTitle,
                 trailing: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: _batteryWhitelisted == true
                         ? c.accentMintBg
@@ -201,26 +200,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
           children: [
             _SettingsRow(
               title: s.connLogsTitle,
-              trailing: Icon(
-                Icons.chevron_right_rounded,
-                color: c.textMuted,
-              ),
+              trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
               onTap: () => _openConnectionsAndLogsSheet(context),
             ),
             _SettingsRow(
               title: s.rulesProvidersTitle,
-              trailing: Icon(
-                Icons.chevron_right_rounded,
-                color: c.textMuted,
-              ),
+              trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
               onTap: () => _openRulesAndProvidersSheet(context),
             ),
             _SettingsRow(
               title: s.advancedOverrides,
-              trailing: Icon(
-                Icons.chevron_right_rounded,
-                color: c.textMuted,
-              ),
+              trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
               onTap: () => _openAdvancedOverridesSheet(context),
             ),
             _SettingsRow(
@@ -296,19 +286,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
             ),
             _SettingsRow(
               title: s.delayUrlTitle,
-              trailing: Icon(
-                Icons.chevron_right_rounded,
-                color: c.textMuted,
-              ),
+              trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
               onTap: () =>
                   _openDelayUrlSheet(context, settings.delayTestUrl, s),
             ),
             _SettingsRow(
               title: s.aboutTitle,
-              trailing: Icon(
-                Icons.chevron_right_rounded,
-                color: c.textMuted,
-              ),
+              trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
               onTap: () => _openAboutSheet(context),
             ),
           ],
@@ -405,12 +389,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                   },
                   borderRadius: 16,
                   borderWidth: 1.4,
-                  borderColor:
-                      current == opt.$1 ? c.accentYellow : c.borderSubtle,
-                  backgroundColor:
-                      current == opt.$1 ? c.accentYellowBg : c.bgCard,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  borderColor: current == opt.$1
+                      ? c.accentYellow
+                      : c.borderSubtle,
+                  backgroundColor: current == opt.$1
+                      ? c.accentYellowBg
+                      : c.bgCard,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
                   child: Row(
                     children: [
                       Icon(
@@ -526,8 +514,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                   hintStyle: TextStyle(fontSize: 13, color: c.textMuted),
                   filled: true,
                   fillColor: c.bgCard,
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
                     borderSide: BorderSide(color: c.borderSubtle),
@@ -630,7 +620,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
       builder: (ctx) {
         final c = ctx.pomelo;
         final options = <(AppLocalePreference, String, String)>[
-          (AppLocalePreference.system, s.localeSystemTitle, s.localeSystemSubtitle),
+          (
+            AppLocalePreference.system,
+            s.localeSystemTitle,
+            s.localeSystemSubtitle,
+          ),
           (AppLocalePreference.zh, '简体中文', 'Simplified Chinese'),
           (AppLocalePreference.en, 'English', 'English UI'),
         ];
@@ -684,12 +678,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                   },
                   borderRadius: 16,
                   borderWidth: 1.4,
-                  borderColor:
-                      current == opt.$1 ? c.accentYellow : c.borderSubtle,
-                  backgroundColor:
-                      current == opt.$1 ? c.accentYellowBg : c.bgCard,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  borderColor: current == opt.$1
+                      ? c.accentYellow
+                      : c.borderSubtle,
+                  backgroundColor: current == opt.$1
+                      ? c.accentYellowBg
+                      : c.bgCard,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
                   child: Row(
                     children: [
                       Expanded(
@@ -753,8 +751,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
               padding: EdgeInsets.fromLTRB(18, 12, 18, 24 + bottomInset),
               decoration: BoxDecoration(
                 color: c.bgSheet,
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(26)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(26),
+                ),
                 border: Border(top: BorderSide(color: c.borderSubtle)),
               ),
               child: SingleChildScrollView(
@@ -843,10 +842,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                           ])
                             Expanded(
                               child: GestureDetector(
-                                onTap: () => notifier.setDnsEnhancedMode(item.$1),
+                                onTap: () =>
+                                    notifier.setDnsEnhancedMode(item.$1),
                                 child: Container(
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 8),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 8,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: s.dnsEnhancedMode == item.$1
                                         ? c.bgCard
@@ -900,8 +901,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
-                          borderSide:
-                              BorderSide(color: c.accentYellow, width: 1.5),
+                          borderSide: BorderSide(
+                            color: c.accentYellow,
+                            width: 1.5,
+                          ),
                         ),
                       ),
                     ),
@@ -947,7 +950,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
 
     if (!context.mounted) return;
     final after = ref.read(settingsProvider);
-    final changed = after.ipv6Enabled != before.ipv6Enabled ||
+    final changed =
+        after.ipv6Enabled != before.ipv6Enabled ||
         after.snifferEnabled != before.snifferEnabled ||
         after.unifiedDelay != before.unifiedDelay ||
         after.dnsEnhancedMode != before.dnsEnhancedMode ||
@@ -972,7 +976,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
 
     if (!context.mounted) return;
     final after = ref.read(settingsProvider);
-    final changed = after.perAppMode != beforeMode ||
+    final changed =
+        after.perAppMode != beforeMode ||
         after.perAppPackages.length != beforePkgs.length ||
         !after.perAppPackages.containsAll(beforePkgs);
     if (changed && ref.read(pomeloControllerProvider).isConnected) {
@@ -994,10 +999,7 @@ class _CloseCircle extends StatelessWidget {
       child: Container(
         width: 28,
         height: 28,
-        decoration: BoxDecoration(
-          color: c.bgCardSoft,
-          shape: BoxShape.circle,
-        ),
+        decoration: BoxDecoration(color: c.bgCardSoft, shape: BoxShape.circle),
         alignment: Alignment.center,
         child: Icon(Icons.close_rounded, size: 16, color: c.textSecondary),
       ),
@@ -1025,8 +1027,10 @@ class _SettingsCardGroup extends StatelessWidget {
           ),
         ],
       ),
-      child: ClipRRect(
+      child: Material(
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
         child: Column(
           children: [
             for (var i = 0; i < children.length; i++) ...[
@@ -1141,8 +1145,9 @@ class _ConnectionsAndLogsSheetState
         ? connections
         : connections.where((conn) {
             final q = _connQuery.toLowerCase();
-            final localizedChain =
-                conn.chains.reversed.map(s.localizeGroupName).join(' → ');
+            final localizedChain = conn.chains.reversed
+                .map(s.localizeGroupName)
+                .join(' → ');
             return conn.metadata.displayTarget.toLowerCase().contains(q) ||
                 conn.displayRule.toLowerCase().contains(q) ||
                 conn.displayChain.toLowerCase().contains(q) ||
@@ -1270,8 +1275,11 @@ class _ConnectionsAndLogsSheetState
                 decoration: InputDecoration(
                   hintText: s.filterConnHint,
                   hintStyle: TextStyle(fontSize: 13, color: c.textMuted),
-                  prefixIcon:
-                      Icon(Icons.search_rounded, size: 18, color: c.textMuted),
+                  prefixIcon: Icon(
+                    Icons.search_rounded,
+                    size: 18,
+                    color: c.textMuted,
+                  ),
                   filled: true,
                   fillColor: c.bgCard,
                   contentPadding: const EdgeInsets.symmetric(vertical: 8),
@@ -1320,135 +1328,135 @@ class _ConnectionsAndLogsSheetState
           Expanded(
             child: _tabIndex == 0
                 ? (filteredConnections.isEmpty
-                    ? Center(
-                        child: Text(
-                          s.noMatchingConns,
-                          style: TextStyle(fontSize: 13, color: c.textMuted),
-                        ),
-                      )
-                    : ListView.separated(
-                        itemCount: filteredConnections.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 8),
-                        itemBuilder: (context, i) {
-                          final conn = filteredConnections[i];
-                          return Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 10,
-                            ),
-                            decoration: BoxDecoration(
-                              color: c.bgCard,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: c.borderSubtle),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        conn.metadata.displayTarget,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
-                                          color: c.textPrimary,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        '${conn.displayRule} · ${formatBytes(conn.totalBytes)}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          color: c.textSecondary,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        conn.chains.isEmpty
-                                            ? 'DIRECT'
-                                            : conn.chains.reversed
-                                                .map(s.localizeGroupName)
-                                                .join(' → '),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                          color: c.accentMintDark,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                GestureDetector(
-                                  onTap: () async {
-                                    final msg = await controller
-                                        .closeConnection(conn.id);
-                                    if (context.mounted) {
-                                      PomeloToast.show(context, msg);
-                                    }
-                                  },
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 5,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: c.accentCoralBg,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text(
-                                      s.disconnectBtn,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        color: c.accentCoral,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                      ))
-                : (filteredLogs.isEmpty
-                    ? Center(
-                        child: Text(
-                          s.noLogs,
-                          style: TextStyle(fontSize: 13, color: c.textMuted),
-                        ),
-                      )
-                    : ListView.separated(
-                        itemCount: filteredLogs.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 6),
-                        itemBuilder: (context, i) {
-                          final entry = filteredLogs[i];
-                          return Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: c.bgCard,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: c.borderSubtle),
-                            ),
-                            child: Text(
-                              '[${entry.type.toUpperCase()}] ${entry.payload}',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontFamily: 'monospace',
-                                color: c.textSecondary,
+                      ? Center(
+                          child: Text(
+                            s.noMatchingConns,
+                            style: TextStyle(fontSize: 13, color: c.textMuted),
+                          ),
+                        )
+                      : ListView.separated(
+                          itemCount: filteredConnections.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 8),
+                          itemBuilder: (context, i) {
+                            final conn = filteredConnections[i];
+                            return Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
                               ),
-                            ),
-                          );
-                        },
-                      )),
+                              decoration: BoxDecoration(
+                                color: c.bgCard,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: c.borderSubtle),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          conn.metadata.displayTarget,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                            color: c.textPrimary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          '${conn.displayRule} · ${formatBytes(conn.totalBytes)}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: c.textSecondary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          conn.chains.isEmpty
+                                              ? 'DIRECT'
+                                              : conn.chains.reversed
+                                                    .map(s.localizeGroupName)
+                                                    .join(' → '),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: c.accentMintDark,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  GestureDetector(
+                                    onTap: () async {
+                                      final msg = await controller
+                                          .closeConnection(conn.id);
+                                      if (context.mounted) {
+                                        PomeloToast.show(context, msg);
+                                      }
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: c.accentCoralBg,
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        s.disconnectBtn,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color: c.accentCoral,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ))
+                : (filteredLogs.isEmpty
+                      ? Center(
+                          child: Text(
+                            s.noLogs,
+                            style: TextStyle(fontSize: 13, color: c.textMuted),
+                          ),
+                        )
+                      : ListView.separated(
+                          itemCount: filteredLogs.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 6),
+                          itemBuilder: (context, i) {
+                            final entry = filteredLogs[i];
+                            return Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: c.bgCard,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: c.borderSubtle),
+                              ),
+                              child: Text(
+                                '[${entry.type.toUpperCase()}] ${entry.payload}',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontFamily: 'monospace',
+                                  color: c.textSecondary,
+                                ),
+                              ),
+                            );
+                          },
+                        )),
           ),
         ],
       ),
@@ -1503,10 +1511,12 @@ class _PerAppSheetState extends ConsumerState<_PerAppSheet> {
     final filtered = _query.isEmpty
         ? _apps
         : _apps
-            .where((a) =>
-                a.name.toLowerCase().contains(_query.toLowerCase()) ||
-                a.packageName.toLowerCase().contains(_query.toLowerCase()))
-            .toList();
+              .where(
+                (a) =>
+                    a.name.toLowerCase().contains(_query.toLowerCase()) ||
+                    a.packageName.toLowerCase().contains(_query.toLowerCase()),
+              )
+              .toList();
 
     return Container(
       height: MediaQuery.of(context).size.height * 0.78,
@@ -1590,8 +1600,11 @@ class _PerAppSheetState extends ConsumerState<_PerAppSheet> {
             decoration: InputDecoration(
               hintText: s.searchAppsHint,
               hintStyle: TextStyle(fontSize: 13, color: c.textMuted),
-              prefixIcon:
-                  Icon(Icons.search_rounded, size: 18, color: c.textMuted),
+              prefixIcon: Icon(
+                Icons.search_rounded,
+                size: 18,
+                color: c.textMuted,
+              ),
               filled: true,
               fillColor: c.bgCard,
               contentPadding: const EdgeInsets.symmetric(vertical: 10),
@@ -1621,8 +1634,9 @@ class _PerAppSheetState extends ConsumerState<_PerAppSheet> {
                           Divider(height: 1, color: c.borderSubtle),
                       itemBuilder: (context, i) {
                         final app = filtered[i];
-                        final checked =
-                            settings.perAppPackages.contains(app.packageName);
+                        final checked = settings.perAppPackages.contains(
+                          app.packageName,
+                        );
                         return ListTile(
                           dense: true,
                           title: Text(
@@ -1639,8 +1653,10 @@ class _PerAppSheetState extends ConsumerState<_PerAppSheet> {
                             app.packageName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style:
-                                TextStyle(fontSize: 11, color: c.textSecondary),
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: c.textSecondary,
+                            ),
                           ),
                           trailing: PomeloSwitch(
                             value: checked,
@@ -1826,8 +1842,11 @@ class _RulesAndProvidersSheetState
                 decoration: InputDecoration(
                   hintText: s.searchRulesHint,
                   hintStyle: TextStyle(fontSize: 13, color: c.textMuted),
-                  prefixIcon:
-                      Icon(Icons.search_rounded, size: 18, color: c.textMuted),
+                  prefixIcon: Icon(
+                    Icons.search_rounded,
+                    size: 18,
+                    color: c.textMuted,
+                  ),
                   filled: true,
                   fillColor: c.bgCard,
                   contentPadding: const EdgeInsets.symmetric(vertical: 8),
@@ -1851,164 +1870,153 @@ class _RulesAndProvidersSheetState
                     ),
                   )
                 : _loading
-                    ? const Center(child: CircularProgressIndicator())
-                    : _tabIndex == 0
-                        ? (_providers.isEmpty
-                            ? Center(
-                                child: Text(
-                                  s.noRuleProviders,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: c.textMuted,
-                                  ),
-                                ),
-                              )
-                            : ListView.separated(
-                                itemCount: _providers.length,
-                                separatorBuilder: (_, _) =>
-                                    const SizedBox(height: 8),
-                                itemBuilder: (context, i) {
-                                  final p = _providers[i];
-                                  final busy =
-                                      _refreshingNames.contains(p.name);
-                                  return Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 10,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: c.bgCard,
-                                      borderRadius: BorderRadius.circular(14),
-                                      border: Border.all(color: c.borderSubtle),
-                                    ),
-                                    child: Row(
+                ? const Center(child: CircularProgressIndicator())
+                : _tabIndex == 0
+                ? (_providers.isEmpty
+                      ? Center(
+                          child: Text(
+                            s.noRuleProviders,
+                            style: TextStyle(fontSize: 13, color: c.textMuted),
+                          ),
+                        )
+                      : ListView.separated(
+                          itemCount: _providers.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 8),
+                          itemBuilder: (context, i) {
+                            final p = _providers[i];
+                            final busy = _refreshingNames.contains(p.name);
+                            return Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: c.bgCard,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: c.borderSubtle),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                p.name,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  fontSize: 13.5,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: c.textPrimary,
-                                                ),
-                                              ),
-                                              const SizedBox(height: 3),
-                                              Text(
-                                                s.ruleProviderMeta(
-                                                  p.behavior,
-                                                  p.ruleCount,
-                                                  p.vehicleType,
-                                                ),
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  color: c.textSecondary,
-                                                ),
-                                              ),
-                                            ],
+                                        Text(
+                                          p.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: c.textPrimary,
                                           ),
                                         ),
-                                        const SizedBox(width: 8),
-                                        PomeloPillButton(
-                                          label: busy
-                                              ? s.updating
-                                              : s.updateBtn,
-                                          onTap: busy
-                                              ? null
-                                              : () async {
-                                                  setState(() =>
-                                                      _refreshingNames
-                                                          .add(p.name));
-                                                  final msg = await controller
-                                                      .refreshRuleProvider(
-                                                          p.name);
-                                                  await _loadData();
-                                                  if (mounted) {
-                                                    setState(() =>
-                                                        _refreshingNames
-                                                            .remove(p.name));
-                                                  }
-                                                  if (context.mounted) {
-                                                    PomeloToast.show(
-                                                        context, msg);
-                                                  }
-                                                },
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                },
-                              ))
-                        : (filteredRules.isEmpty
-                            ? Center(
-                                child: Text(
-                                  s.noMatchingRules,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: c.textMuted,
-                                  ),
-                                ),
-                              )
-                            : ListView.separated(
-                                itemCount: filteredRules.length,
-                                separatorBuilder: (_, _) =>
-                                    const SizedBox(height: 6),
-                                itemBuilder: (context, i) {
-                                  final r = filteredRules[i];
-                                  return Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 9,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: c.bgCard,
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(color: c.borderSubtle),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            r.displayText,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              fontFamily: 'monospace',
-                                              color: c.textPrimary,
-                                            ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          s.ruleProviderMeta(
+                                            p.behavior,
+                                            p.ruleCount,
+                                            p.vehicleType,
                                           ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: c.accentYellowBg,
-                                            borderRadius:
-                                                BorderRadius.circular(8),
-                                          ),
-                                          child: Text(
-                                            r.proxy,
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w700,
-                                              color: c.accentYellowText,
-                                            ),
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: c.textSecondary,
                                           ),
                                         ),
                                       ],
                                     ),
-                                  );
-                                },
-                              )),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  PomeloPillButton(
+                                    label: busy ? s.updating : s.updateBtn,
+                                    onTap: busy
+                                        ? null
+                                        : () async {
+                                            setState(
+                                              () =>
+                                                  _refreshingNames.add(p.name),
+                                            );
+                                            final msg = await controller
+                                                .refreshRuleProvider(p.name);
+                                            await _loadData();
+                                            if (mounted) {
+                                              setState(
+                                                () => _refreshingNames.remove(
+                                                  p.name,
+                                                ),
+                                              );
+                                            }
+                                            if (context.mounted) {
+                                              PomeloToast.show(context, msg);
+                                            }
+                                          },
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ))
+                : (filteredRules.isEmpty
+                      ? Center(
+                          child: Text(
+                            s.noMatchingRules,
+                            style: TextStyle(fontSize: 13, color: c.textMuted),
+                          ),
+                        )
+                      : ListView.separated(
+                          itemCount: filteredRules.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 6),
+                          itemBuilder: (context, i) {
+                            final r = filteredRules[i];
+                            return Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 9,
+                              ),
+                              decoration: BoxDecoration(
+                                color: c.bgCard,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: c.borderSubtle),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      r.displayText,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontFamily: 'monospace',
+                                        color: c.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: c.accentYellowBg,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      r.proxy,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: c.accentYellowText,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        )),
           ),
         ],
       ),
@@ -2058,7 +2066,9 @@ class _AboutSheetState extends ConsumerState<_AboutSheet> {
     }
 
     final abi = await bridge.getDeviceAbi();
-    final res = await ref.read(appUpdateServiceProvider).checkGithubRelease(
+    final res = await ref
+        .read(appUpdateServiceProvider)
+        .checkGithubRelease(
           currentVersion: widget.appVersionName,
           preferredAbi: abi,
         );
@@ -2203,10 +2213,7 @@ class _AboutSheetState extends ConsumerState<_AboutSheet> {
 }
 
 class _AboutInfoRow extends StatelessWidget {
-  const _AboutInfoRow({
-    required this.label,
-    required this.value,
-  });
+  const _AboutInfoRow({required this.label, required this.value});
 
   final String label;
   final String value;

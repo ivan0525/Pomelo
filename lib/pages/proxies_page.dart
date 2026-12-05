@@ -38,7 +38,8 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> {
 
     // Default-expand only the active profile when the list of profiles changes,
     // keeping all subscription cards freely collapsible.
-    final profilesChanged = profileIds.length != _lastProfileIds.length ||
+    final profilesChanged =
+        profileIds.length != _lastProfileIds.length ||
         !List.generate(
           profileIds.length,
           (i) => profileIds[i] == _lastProfileIds[i],
@@ -144,8 +145,11 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> {
               decoration: InputDecoration(
                 hintText: s.searchNodesHint,
                 hintStyle: TextStyle(fontSize: 13, color: c.textMuted),
-                prefixIcon:
-                    Icon(Icons.search_rounded, size: 18, color: c.textMuted),
+                prefixIcon: Icon(
+                  Icons.search_rounded,
+                  size: 18,
+                  color: c.textMuted,
+                ),
                 filled: true,
                 fillColor: c.bgCard,
                 contentPadding: const EdgeInsets.symmetric(vertical: 9),
@@ -221,8 +225,8 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> {
                 var visibleNodes = query.isEmpty
                     ? List<ProxyNode>.from(nodes)
                     : nodes
-                        .where((n) => n.name.toLowerCase().contains(query))
-                        .toList();
+                          .where((n) => n.name.toLowerCase().contains(query))
+                          .toList();
 
                 if (_hideTimeout) {
                   visibleNodes = visibleNodes.where((n) {
@@ -253,17 +257,20 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> {
                 }
 
                 final isExpanded =
-                    query.isNotEmpty || _expandedProfileIds.contains(profile.id);
+                    query.isNotEmpty ||
+                    _expandedProfileIds.contains(profile.id);
                 final selectedDelay = isActiveProfile && activeNodeName != null
                     ? nodes
-                        .where((n) => n.name == activeNodeName)
-                        .firstOrNull
-                        ?.latestDelay
+                          .where((n) => n.name == activeNodeName)
+                          .firstOrNull
+                          ?.latestDelay
                     : null;
-                final isTestingProfile = nodes.isNotEmpty &&
+                final isTestingProfile =
+                    nodes.isNotEmpty &&
                     nodes.any(
-                      (n) => runtime.testingNodes
-                          .contains('${profile.id}::${n.name}'),
+                      (n) => runtime.testingNodes.contains(
+                        '${profile.id}::${n.name}',
+                      ),
                     );
 
                 return _SubscriptionNodesCard(
@@ -293,8 +300,9 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> {
                             context,
                             s.testingProfileToast(profile.name),
                           );
-                          final msg = await controller
-                              .testProfileConnectivity(profile.id);
+                          final msg = await controller.testProfileConnectivity(
+                            profile.id,
+                          );
                           if (context.mounted) PomeloToast.show(context, msg);
                         },
                   onSelectNode: (nodeName) async {
@@ -361,8 +369,8 @@ class _SubscriptionNodesCard extends StatelessWidget {
         border: Border.all(
           color: isActiveProfile
               ? (isExpanded
-                  ? c.accentYellow.withValues(alpha: 0.55)
-                  : c.accentMint.withValues(alpha: 0.45))
+                    ? c.accentYellow.withValues(alpha: 0.55)
+                    : c.accentMint.withValues(alpha: 0.45))
               : c.borderSubtle,
           width: 1,
         ),
@@ -426,11 +434,11 @@ class _SubscriptionNodesCard extends StatelessWidget {
                                     ),
                                     textHeightBehavior:
                                         const TextHeightBehavior(
-                                      applyHeightToFirstAscent: false,
-                                      applyHeightToLastDescent: false,
-                                      leadingDistribution:
-                                          TextLeadingDistribution.even,
-                                    ),
+                                          applyHeightToFirstAscent: false,
+                                          applyHeightToLastDescent: false,
+                                          leadingDistribution:
+                                              TextLeadingDistribution.even,
+                                        ),
                                     style: TextStyle(
                                       fontSize: 10,
                                       height: 1.15,
@@ -502,8 +510,9 @@ class _SubscriptionNodesCard extends StatelessWidget {
                                       vertical: 3,
                                     ),
                                     decoration: BoxDecoration(
-                                      color:
-                                          c.accentMint.withValues(alpha: 0.14),
+                                      color: c.accentMint.withValues(
+                                        alpha: 0.14,
+                                      ),
                                       borderRadius: BorderRadius.circular(999),
                                     ),
                                     child: Text(
@@ -517,11 +526,11 @@ class _SubscriptionNodesCard extends StatelessWidget {
                                       ),
                                       textHeightBehavior:
                                           const TextHeightBehavior(
-                                        applyHeightToFirstAscent: false,
-                                        applyHeightToLastDescent: false,
-                                        leadingDistribution:
-                                            TextLeadingDistribution.even,
-                                      ),
+                                            applyHeightToFirstAscent: false,
+                                            applyHeightToLastDescent: false,
+                                            leadingDistribution:
+                                                TextLeadingDistribution.even,
+                                          ),
                                       style: TextStyle(
                                         fontSize: 10,
                                         height: 1.15,
@@ -586,10 +595,7 @@ class _SubscriptionNodesCard extends StatelessWidget {
                           totalCount > 0 && hideTimeoutActive
                               ? strings.noMatchingNodes
                               : strings.providerNodesPending,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: c.textMuted,
-                          ),
+                          style: TextStyle(fontSize: 12, color: c.textMuted),
                         ),
                       ),
                     )
@@ -601,18 +607,19 @@ class _SubscriptionNodesCard extends StatelessWidget {
                         physics: const NeverScrollableScrollPhysics(),
                         gridDelegate:
                             const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          mainAxisSpacing: 9,
-                          crossAxisSpacing: 9,
-                          childAspectRatio: 1.62,
-                        ),
+                              crossAxisCount: 2,
+                              mainAxisSpacing: 9,
+                              crossAxisSpacing: 9,
+                              childAspectRatio: 1.62,
+                            ),
                         itemCount: nodes.length,
                         itemBuilder: (context, i) {
                           final node = nodes[i];
                           final isSelected =
                               isActiveProfile && node.name == activeNodeName;
-                          final isTesting = testingNodes
-                              .contains('$profileId::${node.name}');
+                          final isTesting = testingNodes.contains(
+                            '$profileId::${node.name}',
+                          );
                           final parts = node.name.split('·');
                           final title = parts.first.trim();
                           final subtitle = parts.length > 1
@@ -681,94 +688,96 @@ class _NodeItemTile extends StatelessWidget {
       pingColor = c.textMuted;
     }
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      decoration: BoxDecoration(
+        color: isSelected ? c.accentYellowBg : c.bgCardSoft,
         borderRadius: BorderRadius.circular(14),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.all(11),
-          decoration: BoxDecoration(
-            color: isSelected ? c.accentYellowBg : c.bgCardSoft,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: isSelected ? c.accentYellow : c.borderSubtle,
-              width: isSelected ? 1.5 : 1,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      color: c.textPrimary,
+        border: Border.all(
+          color: isSelected ? c.accentYellow : c.borderSubtle,
+          width: isSelected ? 1.5 : 1,
+        ),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Padding(
+            padding: const EdgeInsets.all(11),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: c.textPrimary,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 10.5, color: c.textSecondary),
-                  ),
-                ],
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  ProtoTag(tag: protocolTag),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: pingColor,
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10.5, color: c.textSecondary),
+                    ),
+                  ],
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    ProtoTag(tag: protocolTag),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: pingColor,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        pingText,
-                        strutStyle: const StrutStyle(
-                          fontSize: 11,
-                          height: 1.15,
-                          forceStrutHeight: true,
-                          leadingDistribution: TextLeadingDistribution.even,
+                        const SizedBox(width: 4),
+                        Text(
+                          pingText,
+                          strutStyle: const StrutStyle(
+                            fontSize: 11,
+                            height: 1.15,
+                            forceStrutHeight: true,
+                            leadingDistribution: TextLeadingDistribution.even,
+                          ),
+                          textHeightBehavior: const TextHeightBehavior(
+                            applyHeightToFirstAscent: false,
+                            applyHeightToLastDescent: false,
+                            leadingDistribution: TextLeadingDistribution.even,
+                          ),
+                          style: TextStyle(
+                            fontSize: 11,
+                            height: 1.15,
+                            leadingDistribution: TextLeadingDistribution.even,
+                            fontWeight: FontWeight.w700,
+                            color: pingColor,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
                         ),
-                        textHeightBehavior: const TextHeightBehavior(
-                          applyHeightToFirstAscent: false,
-                          applyHeightToLastDescent: false,
-                          leadingDistribution: TextLeadingDistribution.even,
-                        ),
-                        style: TextStyle(
-                          fontSize: 11,
-                          height: 1.15,
-                          leadingDistribution: TextLeadingDistribution.even,
-                          fontWeight: FontWeight.w700,
-                          color: pingColor,
-                          fontFeatures: const [
-                            FontFeature.tabularFigures(),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ],
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

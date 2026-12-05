@@ -93,9 +93,11 @@ class PomeloCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.pomelo;
-    final box = AnimatedContainer(
+    final interactive = onTap != null || onLongPress != null;
+    final radius = BorderRadius.circular(borderRadius);
+    final content = Padding(padding: padding, child: child);
+    return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
-      padding: padding,
       decoration: BoxDecoration(
         color: backgroundColor ?? c.bgCard,
         borderRadius: BorderRadius.circular(borderRadius),
@@ -111,29 +113,26 @@ class PomeloCard extends StatelessWidget {
           ),
         ],
       ),
-      child: child,
-    );
-
-    if (onTap == null && onLongPress == null) return box;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        borderRadius: BorderRadius.circular(borderRadius),
-        child: box,
-      ),
+      child: interactive
+          ? Material(
+              color: Colors.transparent,
+              borderRadius: radius,
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onTap,
+                onLongPress: onLongPress,
+                borderRadius: radius,
+                child: content,
+              ),
+            )
+          : content,
     );
   }
 }
 
 /// Custom candy-style switch matching PRD.html `.switch`.
 class PomeloSwitch extends StatelessWidget {
-  const PomeloSwitch({
-    super.key,
-    required this.value,
-    required this.onChanged,
-  });
+  const PomeloSwitch({super.key, required this.value, required this.onChanged});
 
   final bool value;
   final ValueChanged<bool> onChanged;
@@ -341,10 +340,7 @@ class _SparklinePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (values.length < 2) return;
-    final maxVal = values.fold<double>(
-      1.0,
-      (prev, e) => e > prev ? e : prev,
-    );
+    final maxVal = values.fold<double>(1.0, (prev, e) => e > prev ? e : prev);
     final stepX = size.width / (values.length - 1);
 
     final path = Path();
@@ -483,9 +479,7 @@ Future<void> showGithubUpdateDialog(
     context: context,
     builder: (ctx) => AlertDialog(
       backgroundColor: c.bgCard,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       title: Text(
         title,
         style: TextStyle(
