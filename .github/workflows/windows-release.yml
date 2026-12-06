@@ -7,6 +7,11 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Upload or create GitHub Release for current pubspec version'
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -121,21 +126,26 @@ jobs:
           retention-days: 30
 
       - name: Publish to GitHub Release
-        if: steps.meta.outputs.is_tag_release == 'true'
+        if: >-
+          steps.meta.outputs.is_tag_release == 'true' ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $versionTag = "${{ steps.meta.outputs.version_tag }}"
-          $versionName = "${{ steps.meta.outputs.version_name }}"
+          $isTagRelease = "${{ steps.meta.outputs.is_tag_release }}"
           $zipPath = "dist/Pomelo-$versionTag-windows-x64.zip"
           $sumPath = "dist/SHA256SUMS-windows.txt"
 
           gh release view $versionTag *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $versionTag $zipPath $sumPath --clobber
-          } else {
+          } elseif ($isTagRelease -eq 'true' -or "${{ github.event_name }}" -eq 'workflow_dispatch') {
             gh release create $versionTag $zipPath $sumPath `
               --title "Pomelo $versionTag" `
               --generate-notes
+          } else {
+            Write-Host "No existing GitHub Release found for $versionTag; skipping release creation on main push."
           }
