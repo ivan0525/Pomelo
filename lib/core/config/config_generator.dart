@@ -52,6 +52,7 @@ class RuntimeConfigOptions {
     required this.settings,
     this.tunFileDescriptor,
     this.lowMemoryMode = false,
+    this.desktopTunMode = false,
   });
 
   final String controllerAddress;
@@ -63,6 +64,9 @@ class RuntimeConfigOptions {
 
   /// Enables conservative memory settings (recommended on iOS NetworkExtension's 50MB limit).
   final bool lowMemoryMode;
+
+  /// Uses native Windows Wintun TUN routing (`auto-route`, `mixed` stack) instead of mobile fd TUN.
+  final bool desktopTunMode;
 }
 
 /// Parses, validates, and safely overrides Clash/mihomo YAML subscriptions
@@ -419,23 +423,42 @@ class ConfigGenerator {
       editor.update(['geodata-mode'], false);
     }
 
-    // 4. Mobile TUN configuration (routing is managed by Android VpnService / iOS PacketTunnel)
-    // Uses gvisor user-space stack (required for non-root Android VpnService fd)
-    // and 198.18.0.1/30 to align with mihomo's parseTun() derived from fake-ip-range 198.18.0.1/16.
-    final tunConfig = <String, dynamic>{
-      'enable': options.settings.tunEnabled,
-      'stack': 'gvisor',
-      'mtu': 9000,
-      'inet4-address': ['198.18.0.1/30'],
-      if (options.settings.ipv6Enabled)
-        'inet6-address': ['fdfe:dcba:9876::1/126'],
-      'dns-hijack': ['any:53', 'tcp://any:53'],
-      'auto-route': false,
-      'auto-detect-interface': false,
-      'strict-route': false,
-      if (options.tunFileDescriptor != null)
-        'file-descriptor': options.tunFileDescriptor,
-    };
+    // 4. TUN configuration (desktop Wintun auto-route vs. mobile VpnService / PacketTunnel fd)
+    final Map<String, dynamic> tunConfig;
+    if (options.desktopTunMode) {
+      tunConfig = options.settings.tunEnabled
+          ? <String, dynamic>{
+              'enable': true,
+              'stack': 'mixed',
+              'mtu': 1500,
+              'inet4-address': ['198.18.0.1/30'],
+              if (options.settings.ipv6Enabled)
+                'inet6-address': ['fdfe:dcba:9876::1/126'],
+              'dns-hijack': ['any:53', 'tcp://any:53'],
+              'auto-route': true,
+              'auto-detect-interface': true,
+              'strict-route': true,
+            }
+          : <String, dynamic>{'enable': false};
+    } else {
+      // Mobile TUN: routing is managed by Android VpnService / iOS PacketTunnel.
+      // Uses gvisor user-space stack (required for non-root Android VpnService fd)
+      // and 198.18.0.1/30 to align with mihomo's parseTun() derived from fake-ip-range 198.18.0.1/16.
+      tunConfig = <String, dynamic>{
+        'enable': options.settings.tunEnabled,
+        'stack': 'gvisor',
+        'mtu': 9000,
+        'inet4-address': ['198.18.0.1/30'],
+        if (options.settings.ipv6Enabled)
+          'inet6-address': ['fdfe:dcba:9876::1/126'],
+        'dns-hijack': ['any:53', 'tcp://any:53'],
+        'auto-route': false,
+        'auto-detect-interface': false,
+        'strict-route': false,
+        if (options.tunFileDescriptor != null)
+          'file-descriptor': options.tunFileDescriptor,
+      };
+    }
     editor.update(['tun'], tunConfig);
 
     // 4.5 Domain Sniffer override

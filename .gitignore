@@ -50,9 +50,14 @@ app.*.map.json
 *.keystore
 *.p12
 
-# Compiled native mihomo core binaries (built via core/scripts/build_*.sh)
+# Compiled native mihomo core binaries (built via core/scripts/build_*)
 /android/app/libs/*.aar
 /ios/Frameworks/*.xcframework/
+/windows/runner/resources/core/pomelo-core.exe
+/windows/runner/resources/core/wintun.dll
 
 # Local design draft
 /PRD.html
+
+# WorkBuddy local workspace data (agent memory, build logs, screenshots)
+/.workbuddy/

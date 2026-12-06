@@ -103,7 +103,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
     };
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 112),
+      padding: EdgeInsets.fromLTRB(18, 8, 18, Platform.isWindows ? 28 : 112),
       children: [
         SizedBox(
           height: 44,
@@ -124,11 +124,39 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
         const SizedBox(height: 10),
         _SettingsCardGroup(
           children: [
+            if (Platform.isWindows)
+              _SettingsRow(
+                title: s.systemProxyTitle,
+                subtitle: s.systemProxySubtitle,
+                trailing: PomeloSwitch(
+                  value: settings.systemProxyEnabled,
+                  onChanged: (v) async {
+                    await settingsNotifier.setSystemProxyEnabled(v);
+                    await ref
+                        .read(pomeloControllerProvider.notifier)
+                        .setSystemProxyLive(v);
+                    if (context.mounted) {
+                      PomeloToast.show(context, s.systemProxyToggled(v));
+                    }
+                  },
+                ),
+              ),
             _SettingsRow(
               title: s.tunTitle,
+              subtitle: Platform.isWindows ? s.tunWindowsAdminSubtitle : null,
               trailing: PomeloSwitch(
                 value: settings.tunEnabled,
                 onChanged: (v) async {
+                  if (v && Platform.isWindows) {
+                    final elevated =
+                        await ref.read(desktopBridgeProvider).isElevated();
+                    if (!elevated) {
+                      if (context.mounted) {
+                        await _promptAdminElevationForTun(context, s);
+                      }
+                      return;
+                    }
+                  }
                   await settingsNotifier.setTunEnabled(v);
                   if (context.mounted) {
                     await _reconnectIfActive(context, s.tunToggled(v));
@@ -136,7 +164,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                 },
               ),
             ),
-            if (!Platform.isIOS)
+            if (Platform.isAndroid)
               _SettingsRow(
                 title: s.perAppTitle,
                 trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
@@ -154,6 +182,42 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                 },
               ),
             ),
+            if (Platform.isWindows) ...[
+              _SettingsRow(
+                title: s.launchAtStartupTitle,
+                subtitle: s.launchAtStartupSubtitle,
+                trailing: PomeloSwitch(
+                  value: settings.launchAtStartup,
+                  onChanged: (v) async {
+                    final ok = await ref
+                        .read(desktopBridgeProvider)
+                        .setLaunchAtStartup(v);
+                    if (ok) {
+                      await settingsNotifier.setLaunchAtStartup(v);
+                    }
+                    if (context.mounted) {
+                      PomeloToast.show(context, s.launchAtStartupToggled(v));
+                    }
+                  },
+                ),
+              ),
+              _SettingsRow(
+                title: s.minimizeToTrayTitle,
+                subtitle: s.minimizeToTraySubtitle,
+                trailing: PomeloSwitch(
+                  value: settings.minimizeToTray,
+                  onChanged: (v) async {
+                    await settingsNotifier.setMinimizeToTray(v);
+                    await ref
+                        .read(desktopBridgeProvider)
+                        .setMinimizeToTray(v);
+                    if (context.mounted) {
+                      PomeloToast.show(context, s.minimizeToTrayToggled(v));
+                    }
+                  },
+                ),
+              ),
+            ],
             if (Platform.isAndroid)
               _SettingsRow(
                 title: s.batteryTitle,
@@ -299,6 +363,59 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
         ),
       ],
     );
+  }
+
+  Future<void> _promptAdminElevationForTun(
+    BuildContext context,
+    AppStrings s,
+  ) async {
+    final c = context.pomelo;
+    final relaunch = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: c.bgCard,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: Text(
+          s.tunAdminRequiredTitle,
+          style: TextStyle(
+            fontSize: 16.5,
+            fontWeight: FontWeight.w700,
+            color: c.textPrimary,
+          ),
+        ),
+        content: Text(
+          s.tunAdminRequiredBody,
+          style: TextStyle(fontSize: 13.5, color: c.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(s.cancelBtn, style: TextStyle(color: c.textMuted)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(
+              s.relaunchAsAdminBtn,
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: c.accentYellowText,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (relaunch != true) return;
+    final bridge = ref.read(desktopBridgeProvider);
+    final launched = await bridge.relaunchAsAdmin();
+    if (launched) {
+      await ref.read(pomeloControllerProvider.notifier).shutdownForExit();
+      await bridge.quitApp();
+    } else if (context.mounted) {
+      PomeloToast.show(context, s.relaunchAsAdminFailed);
+    }
   }
 
   void _openAboutSheet(BuildContext context) {
@@ -2043,7 +2160,7 @@ class _AboutSheetState extends ConsumerState<_AboutSheet> {
   Future<void> _handleCheckUpdate(BuildContext context, AppStrings s) async {
     setState(() => _checkingUpdate = true);
     final bridge = ref.read(vpnBridgeProvider);
-    if (AppUpdateService.isPlayChannel) {
+    if (!Platform.isWindows && AppUpdateService.isPlayChannel) {
       final res = await bridge.checkForAppUpdate();
       if (!mounted) return;
       setState(() => _checkingUpdate = false);
@@ -2163,11 +2280,13 @@ class _AboutSheetState extends ConsumerState<_AboutSheet> {
             const SizedBox(height: 12),
             _SettingsCardGroup(
               children: [
-                if (Platform.isAndroid)
+                if (Platform.isAndroid || Platform.isWindows)
                   _SettingsRow(
                     title: s.checkUpdateTitle,
                     subtitle: s.checkUpdateChannelSubtitle(
-                      AppUpdateService.channelDisplayName,
+                      Platform.isWindows
+                          ? 'GitHub'
+                          : AppUpdateService.channelDisplayName,
                     ),
                     trailing: _checkingUpdate
                         ? SizedBox(

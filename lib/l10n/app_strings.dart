@@ -245,9 +245,60 @@ class AppStrings {
   String get tunSubtitle => isEn
       ? 'Capture system-wide L3 IP & UDP traffic'
       : '接管全局三层 IP 流量与 UDP 转发';
+  String get tunWindowsAdminSubtitle => isEn
+      ? 'Requires Administrator privileges & Wintun driver'
+      : '需要管理员权限与 Wintun 驱动';
   String tunToggled(bool on) => isEn
       ? 'TUN mode ${on ? "enabled" : "disabled"}'
       : 'TUN 模式${on ? "已开启" : "已关闭"}';
+
+  String get systemProxyTitle => isEn ? 'System Proxy' : '系统代理';
+  String get systemProxySubtitle => isEn
+      ? 'Route Windows browser & app traffic via local port (no Admin needed)'
+      : '通过本地端口接管系统浏览器与应用流量（免管理员权限）';
+  String systemProxyToggled(bool on) => isEn
+      ? 'System Proxy ${on ? "enabled" : "disabled"}'
+      : '系统代理${on ? "已开启" : "已关闭"}';
+
+  String get tunAdminRequiredTitle =>
+      isEn ? 'Administrator Required for TUN' : 'TUN 模式需要管理员权限';
+  String get tunAdminRequiredBody => isEn
+      ? 'Wintun virtual network adapter requires elevated privileges on Windows. Relaunch Pomelo as Administrator?'
+      : '在 Windows 上创建 Wintun 虚拟网卡需要管理员权限，是否以管理员身份重新启动 Pomelo？';
+  String get relaunchAsAdminBtn =>
+      isEn ? 'Relaunch as Admin' : '以管理员重启';
+  String get relaunchAsAdminFailed => isEn
+      ? 'Elevation cancelled or failed'
+      : '已取消或无法获取管理员权限';
+
+  String get launchAtStartupTitle =>
+      isEn ? 'Launch at Startup' : '开机自启动';
+  String get launchAtStartupSubtitle => isEn
+      ? 'Start Pomelo minimized in system tray on Windows sign-in'
+      : '登录 Windows 时自动在系统托盘启动 Pomelo';
+  String launchAtStartupToggled(bool on) => isEn
+      ? 'Launch at startup ${on ? "enabled" : "disabled"}'
+      : '开机自启动${on ? "已开启" : "已关闭"}';
+
+  String get minimizeToTrayTitle =>
+      isEn ? 'Minimize to System Tray' : '关闭窗口最小化到托盘';
+  String get minimizeToTraySubtitle => isEn
+      ? 'Keep proxy running in tray when closing the window'
+      : '点击关闭按钮时保留托盘运行，不退出代理';
+  String minimizeToTrayToggled(bool on) => isEn
+      ? 'Minimize to tray ${on ? "enabled" : "disabled"}'
+      : '关闭最小化到托盘${on ? "已开启" : "已关闭"}';
+
+  String get trayShowHide => isEn ? 'Show / Hide Pomelo' : '显示 / 隐藏主界面';
+  String get trayConnect => isEn ? 'Connect' : '连接代理';
+  String get trayDisconnect => isEn ? 'Disconnect' : '断开连接';
+  String get trayModeRule => isEn ? 'Rule Mode' : '规则模式';
+  String get trayModeGlobal => isEn ? 'Global Mode' : '全局模式';
+  String get trayModeDirect => isEn ? 'Direct Mode' : '直连模式';
+  String get traySystemProxy => isEn ? 'System Proxy' : '系统代理';
+  String get trayQuit => isEn ? 'Quit Pomelo' : '退出 Pomelo';
+  String get adminBadge => isEn ? 'Admin' : '管理员';
+  String get standardUserBadge => isEn ? 'Standard' : '普通权限';
 
   String get perAppTitle => isEn ? 'Per-App Proxy (Android)' : '分应用代理 (Android)';
   String get bypassLanTitle => isEn ? 'Bypass LAN & Mainland' : '绕过局域网及大陆地址';
@@ -466,6 +517,8 @@ class AppStrings {
       isEn ? 'Connection failed: $msg' : '连接失败：$msg';
   String get connectedTunReady =>
       isEn ? 'mihomo core & TUN interface ready' : 'mihomo 内核与 TUN 网卡已就绪';
+  String get connectedSystemProxyReady =>
+      isEn ? 'Connected · System Proxy enabled' : '已连接 · 系统代理已开启';
   String get connectedHttpReady =>
       isEn ? 'mihomo core & HTTP proxy ready' : 'mihomo 内核与系统 HTTP 代理已就绪';
   String get platformUnsupported =>

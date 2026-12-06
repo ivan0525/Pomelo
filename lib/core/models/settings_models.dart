@@ -82,6 +82,9 @@ class AppSettings {
     this.unifiedDelay = true,
     this.dnsEnhancedMode = DnsEnhancedMode.fakeIp,
     this.mixedPort = 7890,
+    this.systemProxyEnabled = false,
+    this.launchAtStartup = false,
+    this.minimizeToTray = true,
   });
 
   final ThemePreference theme;
@@ -100,6 +103,9 @@ class AppSettings {
   final bool unifiedDelay;
   final DnsEnhancedMode dnsEnhancedMode;
   final int mixedPort;
+  final bool systemProxyEnabled;
+  final bool launchAtStartup;
+  final bool minimizeToTray;
 
   AppSettings copyWith({
     ThemePreference? theme,
@@ -118,6 +124,9 @@ class AppSettings {
     bool? unifiedDelay,
     DnsEnhancedMode? dnsEnhancedMode,
     int? mixedPort,
+    bool? systemProxyEnabled,
+    bool? launchAtStartup,
+    bool? minimizeToTray,
   }) {
     return AppSettings(
       theme: theme ?? this.theme,
@@ -137,6 +146,9 @@ class AppSettings {
       unifiedDelay: unifiedDelay ?? this.unifiedDelay,
       dnsEnhancedMode: dnsEnhancedMode ?? this.dnsEnhancedMode,
       mixedPort: mixedPort ?? this.mixedPort,
+      systemProxyEnabled: systemProxyEnabled ?? this.systemProxyEnabled,
+      launchAtStartup: launchAtStartup ?? this.launchAtStartup,
+      minimizeToTray: minimizeToTray ?? this.minimizeToTray,
     );
   }
 
@@ -157,6 +169,9 @@ class AppSettings {
         'unifiedDelay': unifiedDelay,
         'dnsEnhancedMode': dnsEnhancedMode.apiValue,
         'mixedPort': mixedPort,
+        'systemProxyEnabled': systemProxyEnabled,
+        'launchAtStartup': launchAtStartup,
+        'minimizeToTray': minimizeToTray,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -183,6 +198,9 @@ class AppSettings {
       dnsEnhancedMode:
           DnsEnhancedMode.fromValue(json['dnsEnhancedMode'] as String?),
       mixedPort: (parsedPort >= 1024 && parsedPort <= 65535) ? parsedPort : 7890,
+      systemProxyEnabled: json['systemProxyEnabled'] == true,
+      launchAtStartup: json['launchAtStartup'] == true,
+      minimizeToTray: json['minimizeToTray'] != false,
     );
   }
 }

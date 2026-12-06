@@ -34,6 +34,26 @@ jobs:
         working-directory: core
         run: go test -v -tags "with_gvisor,cmfa" ./...
 
+  go-core-windows:
+    name: Go Windows Core Tests & Build
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+
+      - name: Run Go Windows CLI tests & build
+        working-directory: core
+        shell: pwsh
+        run: |
+          go test -v -tags "with_gvisor" ./cmd/pomelo-core
+          go build -tags "with_gvisor" ./cmd/pomelo-core
+
   flutter:
     name: Flutter Analyze & Tests
     runs-on: ubuntu-latest

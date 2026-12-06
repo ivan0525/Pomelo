@@ -13,7 +13,9 @@ import '../core/models/proxy_models.dart';
 import '../core/models/settings_models.dart';
 import '../core/models/telemetry_models.dart';
 import '../core/models/vpn_models.dart';
+import '../core/platform/desktop_bridge.dart';
 import '../core/platform/vpn_bridge.dart';
+import '../core/platform/windows_vpn_bridge.dart';
 import '../core/services/app_update_service.dart';
 import '../core/services/subscription_service.dart';
 import '../core/storage/pomelo_storage.dart';
@@ -28,7 +30,15 @@ final pomeloStorageProvider = Provider<PomeloStorage>((ref) {
   return PomeloStorage(ref.watch(sharedPreferencesProvider));
 });
 
-final vpnBridgeProvider = Provider<VpnBridge>((ref) => VpnBridge());
+final desktopBridgeProvider =
+    Provider<DesktopBridge>((ref) => DesktopBridge());
+
+final vpnBridgeProvider = Provider<VpnBridge>((ref) {
+  if (Platform.isWindows) {
+    return WindowsVpnBridge(desktopBridge: ref.watch(desktopBridgeProvider));
+  }
+  return VpnBridge();
+});
 
 final configGeneratorProvider =
     Provider<ConfigGenerator>((ref) => const ConfigGenerator());
@@ -96,6 +106,15 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
 
   Future<void> setMixedPort(int port) =>
       update(state.copyWith(mixedPort: port));
+
+  Future<void> setSystemProxyEnabled(bool value) =>
+      update(state.copyWith(systemProxyEnabled: value));
+
+  Future<void> setLaunchAtStartup(bool value) =>
+      update(state.copyWith(launchAtStartup: value));
+
+  Future<void> setMinimizeToTray(bool value) =>
+      update(state.copyWith(minimizeToTray: value));
 
   Future<void> togglePerAppPackage(String pkg) {
     final next = Set<String>.from(state.perAppPackages);
@@ -623,6 +642,7 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
   ({String profileId, String nodeName})? _pendingNodeSelection;
   bool _isForegroundActive = true;
   int _inspectorListeners = 0;
+  int _activeMixedPort = 7890;
   final Map<String, ({int mtimeMs, int size, ParsedProxiesPreview preview})>
       _parsedPreviewCache = {};
 
@@ -1020,6 +1040,7 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
       final port = await ConfigGenerator.pickAvailablePort();
       final effectiveMixedPort =
           await ConfigGenerator.pickAvailablePortOrPreferred(settings.mixedPort);
+      _activeMixedPort = effectiveMixedPort;
       final secret = ConfigGenerator.generateSecret();
       final controllerAddr = '127.0.0.1:$port';
 
@@ -1030,6 +1051,7 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
           controllerSecret: secret,
           settings: settings.copyWith(mixedPort: effectiveMixedPort),
           lowMemoryMode: Platform.isIOS,
+          desktopTunMode: Platform.isWindows,
         ),
         isEn: _s.isEn,
       );
@@ -1048,6 +1070,7 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
           perAppMode: settings.perAppMode,
           perAppPackages: settings.perAppPackages,
           mixedPort: effectiveMixedPort,
+          systemProxyEnabled: settings.systemProxyEnabled,
         ),
       );
 
@@ -1067,7 +1090,11 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
       if (state.vpnStatus == VpnStatus.error) {
         return _s.connectFailed(state.errorMessage ?? 'Unknown');
       }
-      return settings.tunEnabled ? _s.connectedTunReady : _s.connectedHttpReady;
+      if (settings.tunEnabled) return _s.connectedTunReady;
+      if (Platform.isWindows && settings.systemProxyEnabled) {
+        return _s.connectedSystemProxyReady;
+      }
+      return _s.connectedHttpReady;
     } on MissingPluginException {
       state = state.copyWith(vpnStatus: VpnStatus.disconnected);
       return _s.platformUnsupported;
@@ -1106,6 +1133,26 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
     await disconnect();
     await Future.delayed(const Duration(milliseconds: 300));
     return connect();
+  }
+
+  /// Toggles Windows System Proxy live on the running core without dropping connections.
+  Future<bool> setSystemProxyLive(bool enabled) async {
+    final bridge = _ref.read(vpnBridgeProvider);
+    if (!state.isConnected || bridge is! WindowsVpnBridge) {
+      return false;
+    }
+    return bridge.setSystemProxyLive(enabled: enabled, port: _activeMixedPort);
+  }
+
+  /// Cleanly stops the desktop core and restores system proxy before exiting.
+  Future<void> shutdownForExit() async {
+    if (state.isConnected || state.isConnecting) {
+      await disconnect();
+    } else {
+      try {
+        await _ref.read(vpnBridgeProvider).stopVpn();
+      } catch (_) {}
+    }
   }
 
   Future<String> updateGeoDatabases() async {

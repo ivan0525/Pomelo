@@ -18,9 +18,13 @@ class PomeloStorage {
 
   final SharedPreferences _prefs;
 
-  AppSettings loadSettings() {
+  AppSettings loadSettings({bool? desktopDefaults}) {
+    final useDesktopDefaults = desktopDefaults ?? Platform.isWindows;
+    final defaultSettings = useDesktopDefaults
+        ? const AppSettings(tunEnabled: false, systemProxyEnabled: true)
+        : const AppSettings();
     final raw = _prefs.getString(_settingsKey);
-    if (raw == null || raw.isEmpty) return const AppSettings();
+    if (raw == null || raw.isEmpty) return defaultSettings;
     try {
       final decoded = jsonDecode(raw);
       if (decoded is Map<String, dynamic>) {
@@ -29,7 +33,7 @@ class PomeloStorage {
     } catch (_) {
       // Fallback to defaults on corrupted storage
     }
-    return const AppSettings();
+    return defaultSettings;
   }
 
   Future<void> saveSettings(AppSettings settings) async {

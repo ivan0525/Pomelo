@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import '../state/pomelo_providers.dart';
 import '../theme/pomelo_theme.dart';
 import '../widgets/pomelo_widgets.dart';
 import 'dashboard_page.dart';
+import 'desktop_shell.dart';
 import 'profiles_page.dart';
 import 'proxies_page.dart';
 import 'qr_scanner_page.dart';
@@ -58,7 +60,7 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
   Future<void> _checkForUpdateSilently() async {
     if (!mounted) return;
     try {
-      if (AppUpdateService.isPlayChannel) {
+      if (!Platform.isWindows && AppUpdateService.isPlayChannel) {
         final info = await _vpnBridge.checkForAppUpdate();
         if (!mounted) return;
         final status = info['status'];
@@ -220,24 +222,32 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
     try {
       final raw = await ref.read(vpnBridgeProvider).consumePendingDeepLink();
       if (raw == null || raw.isEmpty || !mounted) return;
-      final url = extractSubscriptionUrl(raw);
-      if (url == null) return;
-      final uri = Uri.tryParse(raw);
-      final name = uri?.queryParameters['name'];
-      ref.read(activeTabProvider.notifier).state = 2;
-      ProfilesPage.openImportSubscriptionSheet(
-        context,
-        ref,
-        initialUrl: url,
-        initialName: name,
-      );
+      _handleDeepLinkUri(raw);
     } catch (_) {
       // Ignore on unsupported platforms or tests
     }
   }
 
+  void _handleDeepLinkUri(String raw) {
+    if (!mounted) return;
+    final url = extractSubscriptionUrl(raw);
+    if (url == null) return;
+    final uri = Uri.tryParse(raw);
+    final name = uri?.queryParameters['name'];
+    ref.read(activeTabProvider.notifier).state = 2;
+    ProfilesPage.openImportSubscriptionSheet(
+      context,
+      ref,
+      initialUrl: url,
+      initialName: name,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (Platform.isWindows) {
+      return DesktopShell(onDeepLinkReceived: _handleDeepLinkUri);
+    }
     final c = context.pomelo;
     final activeIndex = ref.watch(activeTabProvider);
     final settings = ref.watch(settingsProvider);

@@ -1,0 +1,141 @@
+name: Windows Build & Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-windows:
+    name: Build Windows x64 Release
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version & validate tag
+        id: meta
+        shell: pwsh
+        run: |
+          $pubspecLine = Select-String -Path pubspec.yaml -Pattern '^version:\s*(.+)$' | Select-Object -First 1
+          if (-not $pubspecLine) {
+            throw "Could not find version in pubspec.yaml"
+          }
+          $fullVersion = $pubspecLine.Matches[0].Groups[1].Value.Trim()
+          $versionName = ($fullVersion -split '\+')[0]
+
+          if ("${{ github.ref }}" -like "refs/tags/v*") {
+            $isTag = "true"
+            $versionTag = "${{ github.ref_name }}"
+            $tagVersion = $versionTag.TrimStart('v')
+            if ($tagVersion -ne $versionName) {
+              throw "Tag $versionTag ($tagVersion) does not match pubspec.yaml version ($versionName)."
+            }
+          } else {
+            $isTag = "false"
+            $versionTag = "v$versionName"
+          }
+
+          "version_tag=$versionTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "version_name=$versionName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "is_tag_release=$isTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+
+      - name: Run Go Windows CLI tests
+        working-directory: core
+        shell: pwsh
+        run: go test -v -tags "with_gvisor" ./cmd/pomelo-core
+
+      - name: Build pomelo-core.exe & download Wintun
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File ./core/scripts/build_windows.ps1 -DownloadWintun
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.2'
+          channel: stable
+          cache: true
+
+      - name: Install Dart dependencies
+        shell: pwsh
+        run: flutter --no-version-check pub get
+
+      - name: Run Flutter analyzer & tests
+        shell: pwsh
+        run: |
+          flutter --no-version-check analyze
+          flutter --no-version-check test
+
+      - name: Build Windows Release bundle
+        shell: pwsh
+        run: |
+          flutter --no-version-check build windows --release `
+            --dart-define=DIST_CHANNEL=direct `
+            --dart-define=GITHUB_REPO=${{ github.repository }}
+
+      - name: Package ZIP & SHA-256 checksum
+        shell: pwsh
+        run: |
+          $versionTag = "${{ steps.meta.outputs.version_tag }}"
+          $releaseDir = "build/windows/x64/runner/Release"
+          if (-not (Test-Path "$releaseDir/pomelo.exe")) {
+            throw "Release binary not found at $releaseDir/pomelo.exe"
+          }
+          if (-not (Test-Path "$releaseDir/pomelo-core.exe")) {
+            throw "Bundled pomelo-core.exe missing from $releaseDir"
+          }
+          if (-not (Test-Path "$releaseDir/wintun.dll")) {
+            throw "Bundled wintun.dll missing from $releaseDir"
+          }
+
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $zipName = "Pomelo-$versionTag-windows-x64.zip"
+          $zipPath = Join-Path "dist" $zipName
+          Compress-Archive -Path "$releaseDir\*" -DestinationPath $zipPath -Force
+
+          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $zipName" | Out-File -FilePath "dist/SHA256SUMS-windows.txt" -Encoding ascii
+          Get-Content "dist/SHA256SUMS-windows.txt"
+
+      - name: Upload Windows Release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pomelo-windows-x64-${{ steps.meta.outputs.version_tag }}
+          path: dist/
+          retention-days: 30
+
+      - name: Publish to GitHub Release
+        if: steps.meta.outputs.is_tag_release == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $versionTag = "${{ steps.meta.outputs.version_tag }}"
+          $versionName = "${{ steps.meta.outputs.version_name }}"
+          $zipPath = "dist/Pomelo-$versionTag-windows-x64.zip"
+          $sumPath = "dist/SHA256SUMS-windows.txt"
+
+          gh release view $versionTag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $versionTag $zipPath $sumPath --clobber
+          } else {
+            gh release create $versionTag $zipPath $sumPath `
+              --title "Pomelo $versionTag" `
+              --generate-notes
+          }

@@ -109,6 +109,32 @@ class AppUpdateService {
     return fallbackApk;
   }
 
+  /// Picks the matching Windows archive or installer asset URL from GitHub release assets.
+  static String? pickWindowsAssetUrl(
+    List<dynamic> assets, {
+    String? preferredAbi,
+  }) {
+    String? fallbackWin;
+    final arch = preferredAbi?.toLowerCase().contains('arm64') == true
+        ? 'arm64'
+        : 'x64';
+
+    for (final raw in assets) {
+      if (raw is! Map) continue;
+      final name = (raw['name']?.toString() ?? '').toLowerCase();
+      final url = raw['browser_download_url']?.toString() ?? '';
+      if (url.isEmpty) continue;
+      final isWinArchive = name.endsWith('.zip') || name.endsWith('.exe');
+      final isWindowsAsset = name.contains('windows') || name.contains('-win');
+      if (!isWinArchive || !isWindowsAsset) continue;
+      fallbackWin ??= url;
+      if (name.contains(arch)) {
+        return url;
+      }
+    }
+    return fallbackWin;
+  }
+
   Future<GithubReleaseUpdateResult> checkGithubRelease({
     required String currentVersion,
     String? preferredAbi,
@@ -137,6 +163,8 @@ class AppUpdateService {
       }
 
       if (compareVersions(tagName, currentVersion) > 0) {
+        final isWindowsTarget =
+            (preferredAbi ?? '').toLowerCase().startsWith('windows');
         return GithubReleaseUpdateResult(
           status: GithubUpdateStatus.updateAvailable,
           latestVersion: tagName,
@@ -144,7 +172,9 @@ class AppUpdateService {
           releaseUrl: releaseUrl.isNotEmpty
               ? releaseUrl
               : 'https://github.com/$githubRepo/releases/latest',
-          downloadUrl: pickApkAssetUrl(assets, preferredAbi: preferredAbi),
+          downloadUrl: isWindowsTarget
+              ? pickWindowsAssetUrl(assets, preferredAbi: preferredAbi)
+              : pickApkAssetUrl(assets, preferredAbi: preferredAbi),
         );
       }
 

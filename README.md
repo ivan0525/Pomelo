@@ -2,12 +2,12 @@
 
 # Pomelo
 
-**An open-source mobile network proxy client powered by Flutter and mihomo (Clash.Meta).**  
-基于 Flutter 与 mihomo (Clash.Meta) 内核构建的开源移动端网络代理客户端。
+**An open-source cross-platform network proxy client powered by Flutter and mihomo (Clash.Meta).**  
+基于 Flutter 与 mihomo (Clash.Meta) 内核构建的开源跨平台网络代理客户端。
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](./LICENSE)
 [![Release](https://img.shields.io/github/v/release/ivan0525/Pomelo?color=green)](https://github.com/ivan0525/Pomelo/releases)
-[![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20iOS-lightgrey.svg)](#下载与安装)
+[![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20iOS%20%7C%20Windows-lightgrey.svg)](#下载与安装)
 [![Core](https://img.shields.io/badge/Core-mihomo%20v1.19.34-orange.svg)](https://github.com/MetaCubeX/mihomo)
 
 [简体中文](#简体中文) · [English](#english) · [Releases](https://github.com/ivan0525/Pomelo/releases) · [Privacy Policy](https://ivan0525.github.io/Pomelo/privacy.html)
@@ -45,7 +45,7 @@
 
 ### 简介
 
-**Pomelo** 是一款基于 **Flutter** 与 **[mihomo (Clash.Meta)](https://github.com/MetaCubeX/mihomo)** 内核开发的开源跨平台移动端代理客户端，支持 Android 与 iOS。应用致力于提供清晰直观的交互体验、完备的现代代理协议支持，以及稳定可靠的系统级隧道流量接管与规则分流能力。
+**Pomelo** 是一款基于 **Flutter** 与 **[mihomo (Clash.Meta)](https://github.com/MetaCubeX/mihomo)** 内核开发的开源跨平台代理客户端，支持 Android、iOS 与 Windows 桌面端。应用致力于提供清晰直观的交互体验、完备的现代代理协议支持，以及稳定可靠的系统代理与虚拟网卡（TUN）流量接管能力。
 
 ### 主要功能
 
@@ -62,6 +62,7 @@
   - 提供连接状态仪表盘、实时上下行速率曲线、活跃连接排查与核心日志查看。
   - 支持浅色 / 深色主题与简体中文 / English 双语切换。
   - 集成 Android 桌面小组件、系统通知栏快捷设置磁贴（Quick Settings Tile）与桌面图标快捷方式。
+  - Windows 桌面端支持系统代理（免管理员权限开箱即用）、可选 Wintun TUN 模式、系统托盘快捷控制、开机自启、单实例与 `clash://`/`mihomo://` 协议关联。
 
 ### 下载与安装
 
@@ -69,7 +70,8 @@
 
 - `Pomelo-v*-arm64-v8a.apk`：适用于绝大多数现代 Android 手机与平板（ARM64）。
 - `Pomelo-v*-x86_64.apk`：适用于 x86_64 模拟器与部分平板设备。
-- 下载后可通过 Release 附带的 `SHA256SUMS.txt` 校验文件完整性。
+- `Pomelo-v*-windows-x64.zip`：适用于 Windows 10/11 (x64) 桌面端免安装压缩包。
+- 下载后可通过 Release 附带的 `SHA256SUMS.txt` / `SHA256SUMS-windows.txt` 校验文件完整性。
 
 ### 从源码构建
 
@@ -78,6 +80,7 @@
 - Flutter SDK（Dart >= 3.x）
 - Go 与 `gomobile`（用于编译 mihomo 内核）
 - Android SDK / NDK（构建 Android）或 Xcode（构建 iOS）
+- Visual Studio 2022（含「使用 C++ 的桌面开发」工作负载，用于构建 Windows 桌面端）
 
 #### 1. 构建 mihomo 内核库
 
@@ -87,6 +90,9 @@
 
 # iOS XCFramework (输出至 ios/Frameworks/MihomoCore.xcframework)
 ./core/scripts/build_ios.sh
+
+# Windows 内核与 Wintun 驱动 (输出至 windows/runner/resources/core/)
+powershell -ExecutionPolicy Bypass -File ./core/scripts/build_windows.ps1 -DownloadWintun
 ```
 
 #### 2. 构建应用安装包
@@ -102,6 +108,11 @@ flutter build apk --release \
 # 构建 Android Release App Bundle (Google Play)
 flutter build appbundle --release \
   --dart-define=DIST_CHANNEL=play
+
+# 构建 Windows Release 桌面端 (输出至 build/windows/x64/runner/Release/)
+flutter build windows --release \
+  --dart-define=DIST_CHANNEL=direct \
+  --dart-define=GITHUB_REPO=ivan0525/Pomelo
 ```
 
 > **签名说明**：构建 Release 包前，请先准备签名密钥并在 `android/key.properties` 中配置 `storePassword`、`keyPassword`、`keyAlias` 与 `storeFile`。`key.properties` 与 `.jks` / `.keystore` 文件已纳入 `.gitignore`，请妥善保管并勿提交至版本库。
@@ -159,7 +170,7 @@ Pomelo/
 
 ### Overview
 
-**Pomelo** is an open-source, cross-platform mobile proxy client built with **Flutter** and the **[mihomo (Clash.Meta)](https://github.com/MetaCubeX/mihomo)** core for Android and iOS. It provides broad protocol compatibility, intuitive subscription management, and reliable system-level tunnel routing.
+**Pomelo** is an open-source, cross-platform proxy client built with **Flutter** and the **[mihomo (Clash.Meta)](https://github.com/MetaCubeX/mihomo)** core for Android, iOS, and Windows. It provides broad protocol compatibility, intuitive subscription management, and reliable system-level traffic routing.
 
 ### Features
 
@@ -176,13 +187,15 @@ Pomelo/
   - Live throughput sparklines, active connection inspector, and core log viewer.
   - Light & dark themes with full English and Simplified Chinese localization.
   - Android home-screen widget, Quick Settings tile, and launcher shortcuts.
+  - Windows desktop client with System Proxy (no Admin needed), optional Wintun TUN mode, system tray quick controls, launch at startup, single-instance handoff, and `clash://`/`mihomo://` URL protocol support.
 
 ### Download
 
-Pre-built signed APKs and SHA-256 checksums are available on [GitHub Releases](https://github.com/ivan0525/Pomelo/releases):
+Pre-built signed APKs, Windows x64 archives, and SHA-256 checksums are available on [GitHub Releases](https://github.com/ivan0525/Pomelo/releases):
 
 - `Pomelo-v*-arm64-v8a.apk` — Recommended for most modern Android devices (ARM64).
 - `Pomelo-v*-x86_64.apk` — For x86_64 emulators and tablets.
+- `Pomelo-v*-windows-x64.zip` — Portable Windows 10/11 (x64) desktop bundle.
 
 ### Build from Source
 
@@ -191,6 +204,7 @@ Pre-built signed APKs and SHA-256 checksums are available on [GitHub Releases](h
 - Flutter SDK (Dart >= 3.x)
 - Go & `gomobile`
 - Android SDK / NDK (for Android) or Xcode (for iOS)
+- Visual Studio 2022 with "Desktop development with C++" (for Windows)
 
 #### Steps
 
@@ -198,6 +212,7 @@ Pre-built signed APKs and SHA-256 checksums are available on [GitHub Releases](h
 # 1. Build the native mihomo core library
 ./core/scripts/build_android.sh   # Android AAR
 ./core/scripts/build_ios.sh       # iOS XCFramework
+powershell -ExecutionPolicy Bypass -File ./core/scripts/build_windows.ps1 -DownloadWintun  # Windows core + Wintun
 
 # 2. Build release packages
 flutter build apk --release \
@@ -208,6 +223,11 @@ flutter build apk --release \
 
 # Or build Android App Bundle for Google Play
 flutter build appbundle --release --dart-define=DIST_CHANNEL=play
+
+# Or build Windows Desktop release bundle
+flutter build windows --release \
+  --dart-define=DIST_CHANNEL=direct \
+  --dart-define=GITHUB_REPO=ivan0525/Pomelo
 
 # 3. Run checks and tests
 cd core && go test -v -tags "with_gvisor,cmfa" ./...

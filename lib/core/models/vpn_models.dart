@@ -63,6 +63,7 @@ class VpnStartConfig {
     this.perAppMode = PerAppMode.bypass,
     this.perAppPackages = const {},
     this.mixedPort = 7890,
+    this.systemProxyEnabled = false,
   });
 
   final String configPath;
@@ -75,6 +76,7 @@ class VpnStartConfig {
   final PerAppMode perAppMode;
   final Set<String> perAppPackages;
   final int mixedPort;
+  final bool systemProxyEnabled;
 
   Map<String, dynamic> toMap() => {
         'configPath': configPath,
@@ -87,6 +89,7 @@ class VpnStartConfig {
         'perAppMode': perAppMode.value,
         'perAppPackages': perAppPackages.toList(),
         'mixedPort': mixedPort,
+        'systemProxyEnabled': systemProxyEnabled,
       };
 }
 

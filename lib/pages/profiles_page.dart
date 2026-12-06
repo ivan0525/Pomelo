@@ -115,29 +115,31 @@ class ProfilesPage extends ConsumerStatefulWidget {
                           },
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: PomeloPillButton(
-                          label: s.scanQrBtn,
-                          expanded: true,
-                          backgroundColor: c.bgCardSoft,
-                          foregroundColor: c.textPrimary,
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          onTap: () async {
-                            final scanned = await Navigator.of(ctx).push<String>(
-                              MaterialPageRoute(
-                                builder: (_) => const QrScannerPage(),
-                              ),
-                            );
-                            if (scanned != null && scanned.isNotEmpty) {
-                              urlCtrl.text = scanned;
-                              if (context.mounted) {
-                                PomeloToast.show(context, s.qrRecognized);
+                      if (!Platform.isWindows) ...[
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: PomeloPillButton(
+                            label: s.scanQrBtn,
+                            expanded: true,
+                            backgroundColor: c.bgCardSoft,
+                            foregroundColor: c.textPrimary,
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            onTap: () async {
+                              final scanned = await Navigator.of(ctx).push<String>(
+                                MaterialPageRoute(
+                                  builder: (_) => const QrScannerPage(),
+                                ),
+                              );
+                              if (scanned != null && scanned.isNotEmpty) {
+                                urlCtrl.text = scanned;
+                                if (context.mounted) {
+                                  PomeloToast.show(context, s.qrRecognized);
+                                }
                               }
-                            }
-                          },
+                            },
+                          ),
                         ),
-                      ),
+                      ],
                       const SizedBox(width: 8),
                       Expanded(
                         child: PomeloPillButton(
@@ -273,7 +275,7 @@ class _ProfilesPageState extends ConsumerState<ProfilesPage> {
     final controller = ref.read(pomeloControllerProvider.notifier);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 112),
+      padding: EdgeInsets.fromLTRB(18, 8, 18, Platform.isWindows ? 28 : 112),
       children: [
         SizedBox(
           height: 44,
@@ -516,29 +518,31 @@ class _ProfilesPageState extends ConsumerState<ProfilesPage> {
                           },
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: PomeloPillButton(
-                          label: s.scanReplaceBtn,
-                          expanded: true,
-                          backgroundColor: c.bgCardSoft,
-                          foregroundColor: c.textPrimary,
-                          padding: const EdgeInsets.symmetric(vertical: 9),
-                          onTap: () async {
-                            final scanned = await Navigator.of(ctx).push<String>(
-                              MaterialPageRoute(
-                                builder: (_) => const QrScannerPage(),
-                              ),
-                            );
-                            if (scanned != null && scanned.isNotEmpty) {
-                              urlCtrl.text = scanned;
-                              if (context.mounted) {
-                                PomeloToast.show(context, s.recognizedNewLink);
+                      if (!Platform.isWindows) ...[
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: PomeloPillButton(
+                            label: s.scanReplaceBtn,
+                            expanded: true,
+                            backgroundColor: c.bgCardSoft,
+                            foregroundColor: c.textPrimary,
+                            padding: const EdgeInsets.symmetric(vertical: 9),
+                            onTap: () async {
+                              final scanned = await Navigator.of(ctx).push<String>(
+                                MaterialPageRoute(
+                                  builder: (_) => const QrScannerPage(),
+                                ),
+                              );
+                              if (scanned != null && scanned.isNotEmpty) {
+                                urlCtrl.text = scanned;
+                                if (context.mounted) {
+                                  PomeloToast.show(context, s.recognizedNewLink);
+                                }
                               }
-                            }
-                          },
+                            },
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 12),

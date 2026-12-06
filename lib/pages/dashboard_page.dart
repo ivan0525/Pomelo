@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -88,7 +90,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
     }
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 24, 18, 112),
+      padding: EdgeInsets.fromLTRB(18, 24, 18, Platform.isWindows ? 28 : 112),
       children: [
         // Power Hero
         Center(
