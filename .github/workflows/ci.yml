@@ -47,12 +47,15 @@ jobs:
           go-version-file: core/go.mod
           cache-dependency-path: core/go.sum
 
-      - name: Run Go Windows CLI tests & build
+      - name: Run Go Windows CLI tests
         working-directory: core
         shell: pwsh
-        run: |
-          go test -v -tags "with_gvisor" ./cmd/pomelo-core
-          go build -tags "with_gvisor" ./cmd/pomelo-core
+        run: go test -v -tags "with_gvisor" ./cmd/pomelo-core
+
+      - name: Build Go Windows CLI
+        working-directory: core
+        shell: pwsh
+        run: go build -tags "with_gvisor" ./cmd/pomelo-core
 
   flutter:
     name: Flutter Analyze & Tests
@@ -90,10 +93,12 @@ jobs:
           go-version-file: core/go.mod
           cache-dependency-path: core/go.sum
 
-      - name: Run Go macOS tests & build core
-        run: |
-          cd core && go test -v -tags "with_gvisor" ./cmd/pomelo-core
-          ./core/scripts/build_macos.sh
+      - name: Run Go macOS CLI tests
+        working-directory: core
+        run: go test -v -tags "with_gvisor" ./cmd/pomelo-core
+
+      - name: Build macOS core
+        run: ./core/scripts/build_macos.sh
 
       - name: Run Swift tests
         working-directory: macos

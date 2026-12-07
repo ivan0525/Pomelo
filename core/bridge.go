@@ -135,7 +135,12 @@ func ValidateConfig(homeDir, configPath string) string {
 		return fmt.Sprintf("read config failed: %v", err)
 	}
 
-	if _, err := config.Parse(rawBytes); err != nil {
+	rawConfig, err := config.UnmarshalRawConfig(rawBytes)
+	if err != nil {
+		return err.Error()
+	}
+	rawConfig.Profile.StoreFakeIP = false
+	if _, err := config.ParseRawConfig(rawConfig); err != nil {
 		return err.Error()
 	}
 	return ""

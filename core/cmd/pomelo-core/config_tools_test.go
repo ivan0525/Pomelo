@@ -181,6 +181,11 @@ rules:
 	if errMsg := core.ValidateConfig(dir, runtimePath); errMsg != "" {
 		t.Fatalf("mihomo ValidateConfig rejected generated runtime.yaml: %s", errMsg)
 	}
+	if _, err := os.Stat(filepath.Join(dir, "cache.db")); err == nil {
+		t.Fatal("ValidateConfig created cache.db")
+	} else if !os.IsNotExist(err) {
+		t.Fatalf("stat cache.db: %v", err)
+	}
 }
 
 func TestVlessRealityWithoutTLSOrGroupsNormalizesAndValidates(t *testing.T) {
