@@ -1,0 +1,118 @@
+name: macOS Build & Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Upload or create GitHub Release for current pubspec version'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: macos-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-macos:
+    name: Build macOS Universal Release
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version & validate tag
+        id: meta
+        run: |
+          PUBSPEC_LINE=$(grep -E '^version:' pubspec.yaml | head -n 1 | awk '{print $2}' | tr -d '[:space:]')
+          VERSION_NAME="${PUBSPEC_LINE%%+*}"
+          if [[ "$PUBSPEC_LINE" == *"+"* ]]; then
+            BUILD_NUM="${PUBSPEC_LINE##*+}"
+          else
+            BUILD_NUM="1"
+          fi
+
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            IS_TAG="true"
+            VERSION_TAG="${{ github.ref_name }}"
+            TAG_VER="${VERSION_TAG#v}"
+            if [[ "$TAG_VER" != "$VERSION_NAME" ]]; then
+              echo "Tag $VERSION_TAG does not match pubspec.yaml version ($VERSION_NAME)." >&2
+              exit 1
+            fi
+          else
+            IS_TAG="false"
+            VERSION_TAG="v$VERSION_NAME"
+          fi
+
+          echo "version_tag=$VERSION_TAG" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "build_number=$BUILD_NUM" >> "$GITHUB_OUTPUT"
+          echo "is_tag_release=$IS_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+
+      - name: Run Go macOS CLI tests
+        working-directory: core
+        run: go test -v -tags "with_gvisor,no_tailscale,no_zerotier,no_easytier" ./cmd/pomelo-core
+
+      - name: Build universal pomelo-core & package DMG
+        run: |
+          ./macos/scripts/build_app.sh \
+            --arch universal \
+            --version "${{ steps.meta.outputs.version_name }}" \
+            --build-number "${{ steps.meta.outputs.build_number }}" \
+            --tag "${{ steps.meta.outputs.version_tag }}" \
+            --dmg
+
+      - name: Run Swift tests
+        working-directory: macos
+        run: swift test
+
+      - name: Upload macOS Release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pomelo-macos-universal-${{ steps.meta.outputs.version_tag }}
+          path: dist/
+          retention-days: 30
+
+      - name: Publish to GitHub Release
+        if: >-
+          steps.meta.outputs.is_tag_release == 'true' ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION_TAG="${{ steps.meta.outputs.version_tag }}"
+          DMG_PATH="dist/Pomelo-${VERSION_TAG}-macos-universal.dmg"
+          SUM_PATH="dist/SHA256SUMS-macos.txt"
+
+          if gh release view "$VERSION_TAG" >/dev/null 2>&1; then
+            TMP_SUM_DIR="$(mktemp -d)"
+            if gh release download "$VERSION_TAG" --pattern "SHA256SUMS-macos.txt" --dir "$TMP_SUM_DIR" 2>/dev/null; then
+              MERGED_SUM="$(mktemp)"
+              grep -vF "$(basename "$DMG_PATH")" "$TMP_SUM_DIR/SHA256SUMS-macos.txt" > "$MERGED_SUM" || true
+              cat "$SUM_PATH" >> "$MERGED_SUM"
+              mv "$MERGED_SUM" "$SUM_PATH"
+            fi
+            rm -rf "$TMP_SUM_DIR"
+            gh release upload "$VERSION_TAG" "$DMG_PATH" "$SUM_PATH" --clobber
+          elif [[ "${{ steps.meta.outputs.is_tag_release }}" == "true" || "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            gh release create "$VERSION_TAG" "$DMG_PATH" "$SUM_PATH" \
+              --title "Pomelo $VERSION_TAG" \
+              --generate-notes
+          else
+            echo "No existing GitHub Release found for $VERSION_TAG; skipping release creation on main push."
+          fi

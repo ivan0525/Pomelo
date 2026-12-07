@@ -7,7 +7,7 @@
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](./LICENSE)
 [![Release](https://img.shields.io/github/v/release/ivan0525/Pomelo?color=green)](https://github.com/ivan0525/Pomelo/releases)
-[![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20iOS%20%7C%20Windows-lightgrey.svg)](#下载与安装)
+[![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20iOS%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)](#下载与安装)
 [![Core](https://img.shields.io/badge/Core-mihomo%20v1.19.34-orange.svg)](https://github.com/MetaCubeX/mihomo)
 
 [简体中文](#简体中文) · [English](#english) · [Releases](https://github.com/ivan0525/Pomelo/releases) · [Privacy Policy](https://ivan0525.github.io/Pomelo/privacy.html)
@@ -45,7 +45,7 @@
 
 ### 简介
 
-**Pomelo** 是一款基于 **Flutter** 与 **[mihomo (Clash.Meta)](https://github.com/MetaCubeX/mihomo)** 内核开发的开源跨平台代理客户端，支持 Android、iOS 与 Windows 桌面端。应用致力于提供清晰直观的交互体验、完备的现代代理协议支持，以及稳定可靠的系统代理与虚拟网卡（TUN）流量接管能力。
+**Pomelo** 是一款基于 **Flutter**（Android / iOS / Windows）与原生 **SwiftUI + Liquid Glass**（macOS），并由 **[mihomo (Clash.Meta)](https://github.com/MetaCubeX/mihomo)** 内核驱动的开源跨平台代理客户端，支持 Android、iOS、macOS 与 Windows 桌面端。应用致力于提供清晰直观的交互体验、完备的现代代理协议支持，以及稳定可靠的系统代理与虚拟网卡（TUN）流量接管能力。
 
 ### 主要功能
 
@@ -63,6 +63,7 @@
   - 支持浅色 / 深色主题与简体中文 / English 双语切换。
   - 集成 Android 桌面小组件、系统通知栏快捷设置磁贴（Quick Settings Tile）与桌面图标快捷方式。
   - Windows 桌面端支持系统代理（免管理员权限开箱即用）、可选 Wintun TUN 模式、系统托盘快捷控制、开机自启、单实例、`clash://`/`mihomo://` 协议关联，以及向导式安装与安全应用内 OTA 在线更新。
+  - macOS 桌面端基于原生 **Swift 6 + SwiftUI** 开发，完整支持 **macOS 26+ 液态玻璃（Liquid Glass）** 动态折射/形态切换、系统菜单栏控制、原生 `networksetup` 系统代理、`clash://`/`mihomo://` 深度链接、登录自启与 SHA-256 校验 OTA 更新。
 
 ### 下载与安装
 
@@ -71,7 +72,8 @@
 - `Pomelo-v*-arm64-v8a.apk`：适用于绝大多数现代 Android 手机与平板（ARM64）。
 - `Pomelo-v*-x86_64.apk`：适用于 x86_64 模拟器与部分平板设备。
 - `Pomelo-v*-windows-x64-setup.exe`：适用于 Windows 10/11 (x64) 桌面端的向导式安装程序（含中文/英文向导、桌面与开始菜单快捷方式、协议关联与标准卸载）。
-- 下载后可通过 Release 附带的 `SHA256SUMS.txt` / `SHA256SUMS-windows.txt` 校验文件完整性。
+- `Pomelo-v*-macos-universal.dmg`：适用于 macOS (Apple Silicon / Intel 通用二进制) 的原生 SwiftUI 液态玻璃桌面客户端安装包。
+- 下载后可通过 Release 附带的 `SHA256SUMS.txt` / `SHA256SUMS-macos.txt` / `SHA256SUMS-windows.txt` 校验文件完整性。
 
 ### 从源码构建
 
@@ -90,6 +92,9 @@
 
 # iOS XCFramework (输出至 ios/Frameworks/MihomoCore.xcframework)
 ./core/scripts/build_ios.sh
+
+# macOS 内核二进制 (输出至 macos/Resources/pomelo-core)
+./core/scripts/build_macos.sh --arch universal
 
 # Windows 内核与 Wintun 驱动 (输出至 windows/runner/resources/core/)
 powershell -ExecutionPolicy Bypass -File ./core/scripts/build_windows.ps1 -DownloadWintun
@@ -116,6 +121,9 @@ flutter build windows --release \
 
 # 打包 Windows Setup 安装向导程序 (需 Inno Setup 6，输出至 dist/)
 powershell -ExecutionPolicy Bypass -File ./windows/installer/build_installer.ps1
+
+# 构建并打包原生 macOS .app 与通用 .dmg 安装镜像 (输出至 dist/)
+./macos/scripts/build_app.sh --arch universal --dmg
 ```
 
 > **签名说明**：构建 Release 包前，请先准备签名密钥并在 `android/key.properties` 中配置 `storePassword`、`keyPassword`、`keyAlias` 与 `storeFile`。`key.properties` 与 `.jks` / `.keystore` 文件已纳入 `.gitignore`，请妥善保管并勿提交至版本库。
@@ -173,7 +181,7 @@ Pomelo/
 
 ### Overview
 
-**Pomelo** is an open-source, cross-platform proxy client built with **Flutter** and the **[mihomo (Clash.Meta)](https://github.com/MetaCubeX/mihomo)** core for Android, iOS, and Windows. It provides broad protocol compatibility, intuitive subscription management, and reliable system-level traffic routing.
+**Pomelo** is an open-source, cross-platform proxy client powered by **[mihomo (Clash.Meta)](https://github.com/MetaCubeX/mihomo)** — built with **Flutter** (Android, iOS, Windows) and **native SwiftUI with macOS Liquid Glass** (macOS). It provides broad protocol compatibility, intuitive subscription management, and reliable system-level traffic routing.
 
 ### Features
 
@@ -191,6 +199,7 @@ Pomelo/
   - Light & dark themes with full English and Simplified Chinese localization.
   - Android home-screen widget, Quick Settings tile, and launcher shortcuts.
   - Windows desktop client with System Proxy (no Admin needed), optional Wintun TUN mode, system tray quick controls, launch at startup, single-instance handoff, `clash://`/`mihomo://` URL protocol support, guided installer wizard, and verified in-app OTA updates.
+  - Native macOS desktop client written in **Swift 6 + SwiftUI** with complete **macOS 26+ Liquid Glass** support (adaptive refraction, morphing capsules, scroll edge glass), MenuBarExtra quick controls, `networksetup` system proxy integration, `clash://`/`mihomo://` deep links, Launch at Login, and SHA-256 verified DMG updates.
 
 ### Download
 
@@ -199,6 +208,7 @@ Pre-built signed APKs, Windows x64 setup installers, and SHA-256 checksums are a
 - `Pomelo-v*-arm64-v8a.apk` — Recommended for most modern Android devices (ARM64).
 - `Pomelo-v*-x86_64.apk` — For x86_64 emulators and tablets.
 - `Pomelo-v*-windows-x64-setup.exe` — Guided Windows 10/11 (x64) desktop installer with Start Menu/Desktop shortcuts and standard uninstaller.
+- `Pomelo-v*-macos-universal.dmg` — Native SwiftUI + Liquid Glass macOS (Apple Silicon & Intel Universal) disk image installer.
 
 ### Build from Source
 
@@ -215,6 +225,7 @@ Pre-built signed APKs, Windows x64 setup installers, and SHA-256 checksums are a
 # 1. Build the native mihomo core library
 ./core/scripts/build_android.sh   # Android AAR
 ./core/scripts/build_ios.sh       # iOS XCFramework
+./core/scripts/build_macos.sh     # macOS sidecar binary (supports --arch universal)
 powershell -ExecutionPolicy Bypass -File ./core/scripts/build_windows.ps1 -DownloadWintun  # Windows core + Wintun
 
 # 2. Build release packages
@@ -234,6 +245,9 @@ flutter build windows --release \
 
 # Package Windows Setup Installer (requires Inno Setup 6, outputs to dist/)
 powershell -ExecutionPolicy Bypass -File ./windows/installer/build_installer.ps1
+
+# Build & package native macOS .app & universal .dmg (outputs to dist/)
+./macos/scripts/build_app.sh --arch universal --dmg
 
 # 3. Run checks and tests
 cd core && go test -v -tags "with_gvisor,cmfa" ./...

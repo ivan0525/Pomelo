@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"syscall"
 	"unsafe"
 
@@ -35,6 +36,10 @@ type SysProxySnapshot struct {
 
 	HasOverride   bool
 	ProxyOverride string
+}
+
+func discoverPrivateDNSServers() []string {
+	return nil
 }
 
 func isElevated() bool {
@@ -152,5 +157,34 @@ func disableSystemProxy(prev *SysProxySnapshot) error {
 	}
 
 	notifyInternetSettingsChanged()
+	return nil
+}
+
+func clearLoopbackSystemProxy() error {
+	k, err := registry.OpenKey(
+		registry.CURRENT_USER,
+		internetSettingsKeyPath,
+		registry.QUERY_VALUE|registry.SET_VALUE,
+	)
+	if err != nil {
+		return nil
+	}
+	defer k.Close()
+
+	enabled, _, err := k.GetIntegerValue("ProxyEnable")
+	if err != nil || enabled == 0 {
+		return nil
+	}
+	server, _, err := k.GetStringValue("ProxyServer")
+	if err != nil {
+		return nil
+	}
+	lower := strings.ToLower(strings.TrimSpace(server))
+	if strings.Contains(lower, "127.0.0.1") || strings.Contains(lower, "localhost") {
+		if err := k.SetDWordValue("ProxyEnable", 0); err != nil {
+			return fmt.Errorf("clear loopback ProxyEnable: %w", err)
+		}
+		notifyInternetSettingsChanged()
+	}
 	return nil
 }

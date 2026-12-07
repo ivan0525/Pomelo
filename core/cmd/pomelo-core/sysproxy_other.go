@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build !windows && !darwin
 
 package main
 
@@ -15,6 +15,10 @@ type SysProxySnapshot struct {
 	ProxyOverride string
 }
 
+func discoverPrivateDNSServers() []string {
+	return nil
+}
+
 func isElevated() bool {
 	return false
 }
@@ -24,5 +28,9 @@ func enableSystemProxy(server, bypass string) (*SysProxySnapshot, error) {
 }
 
 func disableSystemProxy(prev *SysProxySnapshot) error {
+	return nil
+}
+
+func clearLoopbackSystemProxy() error {
 	return nil
 }

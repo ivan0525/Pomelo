@@ -102,7 +102,7 @@ func main() {
 
 func runCLI(args []string, stdin io.Reader) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: pomelo-core <version|is-admin|validate|sysproxy|run> [flags]")
+		fmt.Fprintln(os.Stderr, "usage: pomelo-core <version|is-admin|validate|inspect-config|build-runtime|sysproxy|run> [flags]")
 		return 2
 	}
 
@@ -120,6 +120,12 @@ func runCLI(args []string, stdin io.Reader) int {
 
 	case "validate":
 		return cmdValidate(rest)
+
+	case "inspect-config":
+		return cmdInspectConfig(rest, stdin)
+
+	case "build-runtime":
+		return cmdBuildRuntime(rest)
 
 	case "sysproxy":
 		return cmdSysProxy(rest)
@@ -174,8 +180,19 @@ func cmdSysProxy(args []string) int {
 		return 0
 
 	case "clear":
-		if err := disableSystemProxy(nil); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+		fs := flag.NewFlagSet("sysproxy clear", flag.ContinueOnError)
+		onlyLoopback := fs.Bool("only-loopback", false, "only clear active proxies pointing to loopback addresses")
+		if err := fs.Parse(rest); err != nil {
+			return 2
+		}
+		var clearErr error
+		if *onlyLoopback {
+			clearErr = clearLoopbackSystemProxy()
+		} else {
+			clearErr = disableSystemProxy(nil)
+		}
+		if clearErr != nil {
+			fmt.Fprintln(os.Stderr, clearErr)
 			return 1
 		}
 		return 0
@@ -211,8 +228,8 @@ func cmdRun(args []string, stdin io.Reader) int {
 
 	proxyMgr := &sysProxyManager{}
 	defer func() {
-		_ = proxyMgr.disable()
 		_ = core.Stop()
+		_ = proxyMgr.disable()
 	}()
 
 	if strings.TrimSpace(*sysProxyAddr) != "" {
@@ -291,8 +308,8 @@ func cmdRun(args []string, stdin io.Reader) int {
 	case <-doneCh:
 	}
 
-	_ = proxyMgr.disable()
 	_ = core.Stop()
+	_ = proxyMgr.disable()
 	emitEvent(coreEvent{Event: "stopped"})
 	return 0
 }

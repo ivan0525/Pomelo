@@ -1,0 +1,1164 @@
+import AppKit
+import Foundation
+import Observation
+import PomeloCoreKit
+import ServiceManagement
+import SwiftUI
+
+public enum PomeloSidebarDestination: String, CaseIterable, Identifiable, Sendable {
+    case connect
+    case proxies
+    case profiles
+    case connections
+    case logs
+    case rules
+    case settings
+
+    public var id: String { rawValue }
+
+    public var systemImage: String {
+        switch self {
+        case .connect: return "bolt.fill"
+        case .proxies: return "globe"
+        case .profiles: return "doc.text"
+        case .connections: return "point.3.connected.trianglepath.dotted"
+        case .logs: return "terminal"
+        case .rules: return "arrow.triangle.branch"
+        case .settings: return "gearshape"
+        }
+    }
+
+    public func title(_ s: AppStrings) -> String {
+        switch self {
+        case .connect: return s.navConnect
+        case .proxies: return s.navProxies
+        case .profiles: return s.navProfiles
+        case .connections: return s.navConnections
+        case .logs: return s.navLogs
+        case .rules: return s.navRules
+        case .settings: return s.navSettings
+        }
+    }
+}
+
+public struct ToastMessage: Equatable, Sendable, Identifiable {
+    public let id: UUID
+    public let text: String
+    public let isError: Bool
+
+    public init(id: UUID = UUID(), text: String, isError: Bool = false) {
+        self.id = id
+        self.text = text
+        self.isError = isError
+    }
+}
+
+@MainActor
+@Observable
+public final class PomeloAppState {
+    public var selectedDestination: PomeloSidebarDestination = .connect
+    public var settings: AppSettings
+    public var profiles: [Profile]
+    public var activeProfileId: String?
+
+    public var vpnState: VpnState = VpnState()
+    public var coreVersion: String = "mihomo v1.19.34"
+    public var isElevated: Bool = false
+    public var tunAuthStatus: TunAuthorizationStatus = .notAuthorized
+    public var showTunAuthSheet: Bool = false
+    public var isAuthorizingTun: Bool = false
+    public var tunAuthError: String? = nil
+    public var tunAuthTriggeredByConnect: Bool = false
+    public var resolvedColorScheme: ColorScheme = .light
+
+    public var proxies: [String: ProxyNode] = [:]
+    public var groupOrder: [String] = []
+    public var leafOrder: [String] = []
+    public var hasExplicitGroups: Bool = true
+    public var selectedGrouplessLeaf: String? = nil
+    public var testingNodes: Set<String> = []
+    public var testingGroups: Set<String> = []
+    public var isTestingAll: Bool = false
+
+    public var trafficHistory: [TrafficSample] = []
+    public var currentTraffic: TrafficSample = TrafficSample()
+    public var connectionSnapshot: ConnectionSnapshot = ConnectionSnapshot()
+    public var logs: [LogEntry] = []
+    public var logsPaused: Bool = false
+
+    public var rules: [RoutingRuleItem] = []
+    public var ruleProviders: [RuleProviderItem] = []
+    public var isUpdatingGeo: Bool = false
+
+    public var availableUpdate: AppReleaseInfo?
+    public var showUpdateSheet: Bool = false
+    public var isCheckingUpdates: Bool = false
+    public var toast: ToastMessage?
+
+    public let storage: PomeloStorage
+    public let coreManager: CoreProcessManager
+    public let subscriptionService: SubscriptionService
+    public let updateService: MacUpdateService
+
+    @ObservationIgnored private var apiClient: MihomoAPIClient?
+    @ObservationIgnored private var vpnStateTask: Task<Void, Never>?
+    @ObservationIgnored private var trafficTask: Task<Void, Never>?
+    @ObservationIgnored private var connectionsTask: Task<Void, Never>?
+    @ObservationIgnored private var logsTask: Task<Void, Never>?
+    @ObservationIgnored private var toastTask: Task<Void, Never>?
+    @ObservationIgnored private var appearanceObserver: NSKeyValueObservation?
+    @ObservationIgnored nonisolated(unsafe) private var systemThemeObserver: NSObjectProtocol?
+
+    deinit {
+        if let systemThemeObserver {
+            DistributedNotificationCenter.default().removeObserver(systemThemeObserver)
+        }
+    }
+
+    public init(
+        storage: PomeloStorage = PomeloStorage(),
+        coreManager: CoreProcessManager = CoreProcessManager(),
+        updateService: MacUpdateService = MacUpdateService()
+    ) {
+        self.storage = storage
+        self.coreManager = coreManager
+        self.subscriptionService = SubscriptionService(storage: storage, coreManager: coreManager)
+        self.updateService = updateService
+
+        try? storage.ensureDirectories()
+        storage.seedGeoDatabasesIfNeeded()
+
+        let loadedSettings = storage.loadSettings()
+        self.settings = loadedSettings
+        self.resolvedColorScheme = Self.resolveScheme(for: loadedSettings.theme)
+        self.profiles = storage.loadProfiles()
+        var loadedActiveId = storage.loadActiveProfileId()
+        if let active = loadedActiveId, !profiles.contains(where: { $0.id == active }) {
+            loadedActiveId = profiles.first?.id
+        } else if loadedActiveId == nil {
+            loadedActiveId = profiles.first?.id
+        }
+        self.activeProfileId = loadedActiveId
+
+        startWatchingCoreState()
+        Task {
+            await bootstrapAsync()
+        }
+    }
+
+    public var strings: AppStrings {
+        AppStrings.resolve(settings.locale)
+    }
+
+    public var activeProfile: Profile? {
+        guard let activeProfileId else { return nil }
+        return profiles.first(where: { $0.id == activeProfileId })
+    }
+
+    public var resolvedOutbound: ResolvedOutbound {
+        if settings.mode == .direct || settings.mode == .global {
+            return ResolvedOutbound.resolve(proxies: proxies, groupOrder: groupOrder, mode: settings.mode)
+        }
+        if !hasExplicitGroups {
+            let activeLeaf: String
+            if !groupOrder.isEmpty {
+                let resolved = ResolvedOutbound.resolve(proxies: proxies, groupOrder: groupOrder, mode: .rule)
+                if resolved.leafNode != nil || proxies[resolved.leafNodeName] != nil {
+                    activeLeaf = resolved.leafNodeName
+                } else if let selected = selectedGrouplessLeaf, proxies[selected] != nil {
+                    activeLeaf = selected
+                } else {
+                    activeLeaf = leafOrder.first ?? "DIRECT"
+                }
+            } else if let selected = selectedGrouplessLeaf, proxies[selected] != nil {
+                activeLeaf = selected
+            } else {
+                activeLeaf = leafOrder.first ?? "DIRECT"
+            }
+            return ResolvedOutbound(
+                primaryGroupName: "",
+                leafNodeName: activeLeaf,
+                leafNode: proxies[activeLeaf],
+                chain: [activeLeaf]
+            )
+        }
+        return ResolvedOutbound.resolve(proxies: proxies, groupOrder: groupOrder, mode: settings.mode)
+    }
+
+    // MARK: - Bootstrap & Streams
+
+    private func bootstrapAsync() async {
+        if let v = await coreManager.getCoreVersion() {
+            coreVersion = v
+        }
+        await refreshTunAuthStatusAsync()
+        if !vpnState.isConnected {
+            await coreManager.clearStaleLoopbackSystemProxy()
+        }
+        await refreshPreviewFromActiveProfile()
+        await checkForUpdates(silent: true)
+    }
+
+    public func refreshTunAuthStatusAsync() async {
+        let bundledURL = coreManager.resolveCoreExecutableURL()
+        let status = await TunPermissionService.statusAsync(bundledCoreURL: bundledURL)
+        if tunAuthStatus != status {
+            tunAuthStatus = status
+        }
+        if isElevated != status.isReady {
+            isElevated = status.isReady
+        }
+    }
+
+    public func refreshTunAuthStatus() {
+        let status = TunPermissionService.status(bundledCoreURL: coreManager.resolveCoreExecutableURL())
+        if tunAuthStatus != status {
+            tunAuthStatus = status
+        }
+        if isElevated != status.isReady {
+            isElevated = status.isReady
+        }
+    }
+
+    private func startWatchingCoreState() {
+        vpnStateTask?.cancel()
+        vpnStateTask = Task { [weak self] in
+            guard let self else { return }
+            let stream = self.coreManager.watchVpnState()
+            for await nextState in stream {
+                await MainActor.run {
+                    self.handleVpnStateTransition(nextState)
+                }
+            }
+        }
+    }
+
+    private func handleVpnStateTransition(_ next: VpnState) {
+        let wasConnected = vpnState.isConnected
+        vpnState = next
+        if let version = next.coreVersion, !version.isEmpty {
+            coreVersion = version
+        }
+
+        if next.isConnected, let addr = next.controllerAddress {
+            if apiClient?.baseURL != MihomoAPIClient.normalizeBaseURL(addr) || !wasConnected {
+                let client = MihomoAPIClient(
+                    baseURL: addr,
+                    secret: next.controllerSecret ?? ""
+                )
+                apiClient = client
+                startTelemetryStreams(client: client)
+                Task {
+                    await refreshProxiesFromCore()
+                    await refreshRulesAndProviders()
+                }
+            }
+        } else if !next.isConnected && next.status != .connecting {
+            stopTelemetryStreams()
+            apiClient = nil
+            currentTraffic = TrafficSample()
+            if next.status == .error {
+                Task { await coreManager.clearStaleLoopbackSystemProxy() }
+                if let msg = next.errorMessage, !msg.isEmpty {
+                    showToast(msg, isError: true)
+                }
+            }
+        }
+    }
+
+    private func startTelemetryStreams(client: MihomoAPIClient) {
+        stopTelemetryStreams()
+
+        trafficTask = Task { [weak self] in
+            let stream = client.watchTraffic()
+            for await sample in stream {
+                guard let self, !Task.isCancelled else { break }
+                await MainActor.run {
+                    self.currentTraffic = sample
+                    self.trafficHistory.append(sample)
+                    if self.trafficHistory.count > 60 {
+                        self.trafficHistory.removeFirst(self.trafficHistory.count - 60)
+                    }
+                }
+            }
+        }
+
+        connectionsTask = Task { [weak self] in
+            let stream = client.watchConnections(intervalMs: 1000)
+            for await snap in stream {
+                guard let self, !Task.isCancelled else { break }
+                await MainActor.run {
+                    self.connectionSnapshot = snap
+                }
+            }
+        }
+
+        logsTask = Task { [weak self] in
+            let stream = client.watchLogs(level: .info)
+            for await entry in stream {
+                guard let self, !Task.isCancelled else { break }
+                await MainActor.run {
+                    guard !self.logsPaused else { return }
+                    self.logs.append(entry)
+                    if self.logs.count > 500 {
+                        self.logs.removeFirst(self.logs.count - 500)
+                    }
+                }
+            }
+        }
+    }
+
+    private func stopTelemetryStreams() {
+        trafficTask?.cancel()
+        trafficTask = nil
+        connectionsTask?.cancel()
+        connectionsTask = nil
+        logsTask?.cancel()
+        logsTask = nil
+    }
+
+    // MARK: - Connection Control
+
+    public func toggleConnection() async {
+        if vpnState.isConnected || vpnState.isConnecting {
+            await disconnect()
+        } else {
+            await connect()
+        }
+    }
+
+    public func connect() async {
+        let s = strings
+        guard let profile = activeProfile else {
+            showToast(s.noActiveProfileHint, isError: true)
+            selectedDestination = .profiles
+            return
+        }
+
+        refreshTunAuthStatus()
+        if settings.tunEnabled && !tunAuthStatus.isReady {
+            tunAuthTriggeredByConnect = true
+            tunAuthError = nil
+            showTunAuthSheet = true
+            return
+        }
+
+        let port = CoreProcessManager.pickAvailablePort(preferred: 19090)
+        let controllerAddr = "127.0.0.1:\(port)"
+        let secret = CoreProcessManager.generateControllerSecret()
+        let runtimeOpts = CoreRuntimeOptions(
+            controllerAddress: controllerAddr,
+            controllerSecret: secret,
+            settings: settings
+        )
+
+        storage.seedGeoDatabasesIfNeeded()
+
+        do {
+            try await coreManager.buildRuntimeYAML(
+                inputURL: URL(fileURLWithPath: profile.filePath),
+                outputURL: storage.runtimeYamlURL,
+                options: runtimeOpts,
+                isEn: s.isEn
+            )
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+            return
+        }
+
+        trafficHistory.removeAll()
+        logs.removeAll()
+
+        let usePrivilegedHelper = settings.tunEnabled && tunAuthStatus == .authorized
+        let homeDir = settings.tunEnabled ? storage.tunCoreHomeDirectory : storage.coreHomeDirectory
+
+        let result = await coreManager.start(
+            homeDir: homeDir,
+            runtimeConfigURL: storage.runtimeYamlURL,
+            controllerAddress: controllerAddr,
+            controllerSecret: secret,
+            systemProxyPort: settings.systemProxyEnabled ? settings.mixedPort : nil,
+            usePrivilegedHelper: usePrivilegedHelper
+        )
+
+        if result.isConnected {
+            showToast(s.connected)
+        } else if let msg = result.errorMessage {
+            showToast(msg, isError: true)
+        }
+    }
+
+    public func disconnect() async {
+        await coreManager.stop()
+        await coreManager.clearStaleLoopbackSystemProxy()
+        showToast(strings.stoppedStatus)
+    }
+
+    public func restartIfConnected() async {
+        guard vpnState.isConnected else { return }
+        await connect()
+    }
+
+    public func shutdownSynchronously() {
+        stopTelemetryStreams()
+        coreManager.terminateSynchronously()
+    }
+
+    // MARK: - Proxies & Latency
+
+    public func refreshPreviewFromActiveProfile() async {
+        guard let profile = activeProfile,
+              let content = storage.readProfileContent(profile) else {
+            if !vpnState.isConnected {
+                proxies = [:]
+                groupOrder = []
+                leafOrder = []
+                hasExplicitGroups = true
+                selectedGrouplessLeaf = nil
+            }
+            return
+        }
+        guard !vpnState.isConnected else { return }
+        if let preview = try? await coreManager.inspectConfig(content: content, isEn: strings.isEn),
+           preview.valid {
+            hasExplicitGroups = preview.groupCount > 0
+            proxies = preview.proxies
+            groupOrder = preview.groupOrder
+            leafOrder = preview.leafOrder
+            if hasExplicitGroups {
+                selectedGrouplessLeaf = nil
+            } else if let selected = selectedGrouplessLeaf, leafOrder.contains(selected) {
+                selectedGrouplessLeaf = selected
+            } else {
+                selectedGrouplessLeaf = leafOrder.first
+            }
+        }
+    }
+
+    public func refreshProxiesFromCore() async {
+        guard let apiClient else {
+            await refreshPreviewFromActiveProfile()
+            return
+        }
+        do {
+            let map = try await apiClient.getProxies()
+            proxies = map
+            if let profile = activeProfile,
+               let content = storage.readProfileContent(profile),
+               let preview = try? await coreManager.inspectConfig(content: content, isEn: strings.isEn),
+               preview.valid {
+                hasExplicitGroups = preview.groupCount > 0
+                leafOrder = preview.leafOrder
+                let matchedOrder = preview.groupOrder.filter { map[$0] != nil }
+                if !matchedOrder.isEmpty {
+                    groupOrder = matchedOrder
+                } else {
+                    groupOrder = map.values
+                        .filter { $0.isGroup && !$0.hidden && $0.name.uppercased() != "GLOBAL" }
+                        .map(\.name)
+                        .sorted()
+                }
+            } else {
+                let derivedGroups = map.values
+                    .filter { $0.isGroup && !$0.hidden && $0.name.uppercased() != "GLOBAL" }
+                    .map(\.name)
+                    .sorted()
+                hasExplicitGroups = !derivedGroups.isEmpty
+                groupOrder = derivedGroups
+            }
+
+            if !hasExplicitGroups {
+                if let selected = selectedGrouplessLeaf,
+                   !selected.isEmpty,
+                   proxies[selected] != nil,
+                   let backingGroup = groupOrder.first,
+                   map[backingGroup]?.now != selected {
+                    try? await apiClient.selectProxy(groupName: backingGroup, proxyName: selected)
+                    let refreshed = try await apiClient.getProxies()
+                    proxies = refreshed
+                } else if let backingGroup = groupOrder.first,
+                          let liveNow = proxies[backingGroup]?.now,
+                          !liveNow.isEmpty {
+                    selectedGrouplessLeaf = liveNow
+                }
+            }
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    public func selectGrouplessNode(_ nodeName: String) async {
+        selectedGrouplessLeaf = nodeName
+        guard vpnState.isConnected, let backingGroup = groupOrder.first else { return }
+        await selectProxy(groupName: backingGroup, proxyName: nodeName)
+    }
+
+    public func selectProxy(groupName: String, proxyName: String) async {
+        if let existing = proxies[groupName] {
+            var updated = existing
+            updated.now = proxyName
+            proxies[groupName] = updated
+        }
+
+        guard let apiClient else { return }
+        do {
+            try await apiClient.selectProxy(groupName: groupName, proxyName: proxyName)
+            if settings.closeConnectionsOnSwitch {
+                try? await apiClient.closeAllConnections()
+            }
+            await refreshProxiesFromCore()
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    public func unfixProxy(groupName: String) async {
+        guard let apiClient else { return }
+        do {
+            try await apiClient.unfixProxy(groupName: groupName)
+            await refreshProxiesFromCore()
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    public func testNodeDelay(_ nodeName: String) async {
+        guard !testingNodes.contains(nodeName) else { return }
+        testingNodes.insert(nodeName)
+        defer { testingNodes.remove(nodeName) }
+
+        if vpnState.isConnected, let apiClient {
+            let delay = await apiClient.testProxyDelay(
+                proxyName: nodeName,
+                url: settings.delayTestUrl,
+                timeoutMs: 5000
+            )
+            if var node = proxies[nodeName] {
+                node.history.append(ProxyHistoryEntry(time: Date(), delay: delay > 0 ? delay : 0))
+                proxies[nodeName] = node
+            }
+            return
+        }
+
+        guard proxies[nodeName] != nil || nodeName.uppercased() == "DIRECT" else {
+            showToast(strings.noActiveProfileHint)
+            return
+        }
+
+        let delay = await OfflineLatencyTester.measureNodeDelay(
+            nodeName: nodeName,
+            proxies: proxies,
+            delayTestUrl: settings.delayTestUrl
+        )
+        let now = Date()
+        if var node = proxies[nodeName] {
+            node.history.append(ProxyHistoryEntry(time: now, delay: delay > 0 ? delay : 0))
+            proxies[nodeName] = node
+        }
+        refreshGroupDelaysOffline(forGroups: allGroupNames, now: now)
+    }
+
+    public func testGroupDelays(_ groupName: String) async {
+        guard !testingGroups.contains(groupName) else { return }
+        testingGroups.insert(groupName)
+        defer { testingGroups.remove(groupName) }
+
+        if vpnState.isConnected, let apiClient {
+            _ = try? await apiClient.testGroupDelay(
+                groupName: groupName,
+                url: settings.delayTestUrl,
+                timeoutMs: 5000
+            )
+            await refreshProxiesFromCore()
+            return
+        }
+
+        guard proxies[groupName] != nil else {
+            showToast(strings.noActiveProfileHint)
+            return
+        }
+
+        var leaves: [String] = []
+        var nestedGroups: [String] = []
+        var visited: Set<String> = []
+        collectMembersRecursively(groupName: groupName, leaves: &leaves, groups: &nestedGroups, visited: &visited)
+
+        let results = await OfflineLatencyTester.measureBatch(
+            leafNames: leaves,
+            proxies: proxies,
+            delayTestUrl: settings.delayTestUrl
+        )
+        let now = Date()
+        applyOfflineDelayResults(leafDelays: results, groups: nestedGroups, now: now)
+    }
+
+    public func testAllDelays() async {
+        guard !isTestingAll else { return }
+        isTestingAll = true
+        defer { isTestingAll = false }
+
+        if vpnState.isConnected, let apiClient {
+            let targetGroups = groupOrder
+            await withTaskGroup(of: Void.self) { group in
+                for name in targetGroups {
+                    group.addTask {
+                        _ = try? await apiClient.testGroupDelay(
+                            groupName: name,
+                            url: self.settings.delayTestUrl,
+                            timeoutMs: 5000
+                        )
+                    }
+                }
+            }
+            await refreshProxiesFromCore()
+            return
+        }
+
+        guard !proxies.isEmpty else {
+            showToast(strings.noActiveProfileHint)
+            return
+        }
+
+        var leaves = leafOrder
+        for (name, node) in proxies where !node.isGroup {
+            leaves.append(name)
+        }
+        let results = await OfflineLatencyTester.measureBatch(
+            leafNames: leaves,
+            proxies: proxies,
+            delayTestUrl: settings.delayTestUrl
+        )
+        let now = Date()
+        applyOfflineDelayResults(leafDelays: results, groups: allGroupNames, now: now)
+    }
+
+    private var allGroupNames: [String] {
+        var names = groupOrder
+        for (name, node) in proxies where node.isGroup && !names.contains(name) {
+            names.append(name)
+        }
+        return names
+    }
+
+    private func collectMembersRecursively(
+        groupName: String,
+        leaves: inout [String],
+        groups: inout [String],
+        visited: inout Set<String>
+    ) {
+        guard visited.insert(groupName).inserted, let node = proxies[groupName] else { return }
+        if node.isGroup {
+            groups.append(groupName)
+            for member in node.all {
+                if let child = proxies[member], child.isGroup {
+                    collectMembersRecursively(groupName: member, leaves: &leaves, groups: &groups, visited: &visited)
+                } else {
+                    leaves.append(member)
+                }
+            }
+        } else {
+            leaves.append(groupName)
+        }
+    }
+
+    private func applyOfflineDelayResults(
+        leafDelays: [String: Int],
+        groups: [String],
+        now: Date
+    ) {
+        var updated = proxies
+        for (name, delay) in leafDelays {
+            if var node = updated[name] {
+                node.history.append(ProxyHistoryEntry(time: now, delay: delay > 0 ? delay : 0))
+                updated[name] = node
+            }
+        }
+        proxies = updated
+        refreshGroupDelaysOffline(forGroups: groups, now: now)
+    }
+
+    private func refreshGroupDelaysOffline(forGroups groups: [String], now: Date) {
+        var updated = proxies
+        for groupName in groups {
+            guard var groupNode = updated[groupName], groupNode.isGroup else { continue }
+            let mode: ProxyMode = groupName.uppercased() == "GLOBAL" ? .global : .rule
+            let resolved = ResolvedOutbound.resolve(proxies: updated, groupOrder: [groupName], mode: mode)
+            var groupDelay = resolved.leafNode?.latestDelay
+            if groupDelay == nil || (groupDelay ?? -1) <= 0 {
+                let bestPositive = groupNode.all
+                    .compactMap { updated[$0]?.latestDelay }
+                    .filter { $0 > 0 }
+                    .min()
+                groupDelay = bestPositive
+            }
+            groupNode.history.append(ProxyHistoryEntry(time: now, delay: (groupDelay ?? 0) > 0 ? groupDelay! : 0))
+            updated[groupName] = groupNode
+        }
+        proxies = updated
+    }
+
+    // MARK: - Profiles
+
+    public func importSubscriptionURL(url: String, customName: String?) async throws {
+        let (profile, _) = try await subscriptionService.importFromURL(
+            url: url,
+            customName: customName,
+            isEn: strings.isEn
+        )
+        try upsertAndSelectProfile(profile)
+        showToast(strings.isEn ? "Imported \(profile.name)" : "已导入 \(profile.name)")
+    }
+
+    public func importLocalContent(name: String, content: String) async throws {
+        let (profile, _) = try await subscriptionService.importFromLocalContent(
+            name: name,
+            rawContent: content,
+            isEn: strings.isEn
+        )
+        try upsertAndSelectProfile(profile)
+        showToast(strings.isEn ? "Imported \(profile.name)" : "已导入 \(profile.name)")
+    }
+
+    public func updateProfile(_ profile: Profile) async {
+        guard let url = profile.url, !url.isEmpty else { return }
+        do {
+            let (updated, _) = try await subscriptionService.importFromURL(
+                url: url,
+                customName: profile.name,
+                existingId: profile.id,
+                isEn: strings.isEn
+            )
+            if let idx = profiles.firstIndex(where: { $0.id == profile.id }) {
+                profiles[idx] = updated
+                try storage.saveProfiles(profiles)
+            }
+            if activeProfileId == profile.id {
+                if vpnState.isConnected {
+                    await restartIfConnected()
+                } else {
+                    await refreshPreviewFromActiveProfile()
+                }
+            }
+            showToast(strings.isEn ? "Updated \(profile.name)" : "已更新 \(profile.name)")
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    public func updateAllProfiles() async {
+        let remotes = profiles.filter(\.isRemote)
+        for p in remotes {
+            await updateProfile(p)
+        }
+    }
+
+    public func selectProfile(_ profile: Profile) async {
+        activeProfileId = profile.id
+        selectedGrouplessLeaf = nil
+        try? storage.saveActiveProfileId(profile.id)
+        if vpnState.isConnected {
+            await connect()
+        } else {
+            await refreshPreviewFromActiveProfile()
+        }
+    }
+
+    public func renameProfile(_ profile: Profile, newName: String) {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let idx = profiles.firstIndex(where: { $0.id == profile.id }) else { return }
+        profiles[idx].name = trimmed
+        try? storage.saveProfiles(profiles)
+    }
+
+    public func saveProfileContent(_ profile: Profile, newContent: String) async throws {
+        let preview = try await coreManager.inspectConfig(content: newContent, isEn: strings.isEn)
+        guard preview.valid else {
+            throw SubscriptionImportError(preview.error ?? "Invalid YAML")
+        }
+        let contentToSave = (preview.convertedYaml?.isEmpty == false) ? preview.convertedYaml! : newContent
+        _ = try storage.writeProfileFile(id: profile.id, content: contentToSave)
+        if let idx = profiles.firstIndex(where: { $0.id == profile.id }) {
+            profiles[idx].nodeCount = preview.nodeCount
+            profiles[idx].updatedAt = Date()
+            try? storage.saveProfiles(profiles)
+        }
+        if activeProfileId == profile.id {
+            if vpnState.isConnected {
+                await restartIfConnected()
+            } else {
+                await refreshPreviewFromActiveProfile()
+            }
+        }
+    }
+
+    public func deleteProfile(_ profile: Profile) async {
+        storage.deleteProfileFile(profile)
+        profiles.removeAll { $0.id == profile.id }
+        try? storage.saveProfiles(profiles)
+        if activeProfileId == profile.id {
+            activeProfileId = profiles.first?.id
+            try? storage.saveActiveProfileId(activeProfileId)
+            if vpnState.isConnected {
+                if activeProfileId != nil {
+                    await connect()
+                } else {
+                    await disconnect()
+                }
+            } else {
+                await refreshPreviewFromActiveProfile()
+            }
+        }
+    }
+
+    private func upsertAndSelectProfile(_ profile: Profile) throws {
+        if let idx = profiles.firstIndex(where: { $0.id == profile.id }) {
+            profiles[idx] = profile
+        } else {
+            profiles.insert(profile, at: 0)
+        }
+        activeProfileId = profile.id
+        try storage.saveProfiles(profiles)
+        try storage.saveActiveProfileId(profile.id)
+
+        Task {
+            if vpnState.isConnected {
+                await connect()
+            } else {
+                await refreshPreviewFromActiveProfile()
+            }
+        }
+    }
+
+    public func handleDeepLink(_ url: URL) {
+        guard let parsed = SubscriptionService.parseDeepLink(url) else { return }
+        selectedDestination = .profiles
+        Task {
+            do {
+                try await importSubscriptionURL(url: parsed.subscriptionURL, customName: parsed.customName)
+            } catch {
+                showToast(error.localizedDescription, isError: true)
+            }
+        }
+    }
+
+    // MARK: - Connections, Rules & Logs
+
+    public func closeConnection(id: String) async {
+        guard let apiClient else { return }
+        try? await apiClient.closeConnection(id: id)
+    }
+
+    public func closeAllConnections() async {
+        guard let apiClient else { return }
+        try? await apiClient.closeAllConnections()
+    }
+
+    public func refreshRulesAndProviders() async {
+        guard let apiClient else { return }
+        do {
+            async let rulesTask = apiClient.getRules()
+            async let providersTask = apiClient.getRuleProviders()
+            let (r, p) = try await (rulesTask, providersTask)
+            rules = r
+            ruleProviders = p
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    public func updateRuleProvider(name: String) async {
+        guard let apiClient else { return }
+        do {
+            try await apiClient.updateRuleProvider(name: name)
+            await refreshRulesAndProviders()
+            showToast(strings.isEn ? "Updated \(name)" : "已更新规则集 \(name)")
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    public func updateGeoDatabasesNow() async {
+        guard let apiClient else {
+            showToast(strings.connectFirstHint)
+            return
+        }
+        guard !isUpdatingGeo else { return }
+        isUpdatingGeo = true
+        defer { isUpdatingGeo = false }
+        do {
+            try await apiClient.updateGeoDatabases()
+            showToast(strings.isEn ? "GeoIP & GeoSite updated" : "GeoIP / GeoSite 已更新")
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    // MARK: - Settings
+
+    private func persistSettings() {
+        try? storage.saveSettings(settings)
+    }
+
+    public func setMode(_ mode: ProxyMode) async {
+        guard settings.mode != mode else { return }
+        settings.mode = mode
+        persistSettings()
+        if vpnState.isConnected, let apiClient {
+            try? await apiClient.setMode(mode)
+            if settings.closeConnectionsOnSwitch {
+                try? await apiClient.closeAllConnections()
+            }
+            await refreshProxiesFromCore()
+        }
+    }
+
+    public func setSystemProxyEnabled(_ enabled: Bool) {
+        settings.systemProxyEnabled = enabled
+        persistSettings()
+        if vpnState.isConnected {
+            _ = coreManager.setSystemProxyLive(enabled: enabled, port: settings.mixedPort)
+        } else if !enabled {
+            Task { await coreManager.clearStaleLoopbackSystemProxy() }
+        }
+    }
+
+    public func setTunEnabled(_ enabled: Bool) async {
+        let s = strings
+        if enabled {
+            refreshTunAuthStatus()
+            if !tunAuthStatus.isReady {
+                tunAuthTriggeredByConnect = false
+                tunAuthError = nil
+                showTunAuthSheet = true
+                return
+            }
+            settings.tunEnabled = true
+            persistSettings()
+            await restartIfConnected()
+            showToast(s.tunEnabledToast)
+        } else {
+            settings.tunEnabled = false
+            persistSettings()
+            await restartIfConnected()
+            showToast(s.tunDisabledToast)
+        }
+    }
+
+    public func openTunAuthorizationWizard(fromConnect: Bool = false) {
+        refreshTunAuthStatus()
+        tunAuthTriggeredByConnect = fromConnect
+        tunAuthError = nil
+        showTunAuthSheet = true
+    }
+
+    public func authorizeAndEnableTun() async {
+        let s = strings
+        guard !isAuthorizingTun else { return }
+        guard let bundledURL = coreManager.resolveCoreExecutableURL() else {
+            tunAuthError = CoreProcessError.binaryNotFound.localizedDescription
+            return
+        }
+
+        isAuthorizingTun = true
+        tunAuthError = nil
+        let result = await TunPermissionService.grantAuthorization(bundledCoreURL: bundledURL, isEn: s.isEn)
+        isAuthorizingTun = false
+        refreshTunAuthStatus()
+
+        switch result {
+        case .succeeded:
+            showTunAuthSheet = false
+            settings.tunEnabled = true
+            persistSettings()
+            if tunAuthTriggeredByConnect || vpnState.isConnected {
+                tunAuthTriggeredByConnect = false
+                await connect()
+            } else {
+                showToast(s.tunEnabledToast)
+            }
+        case .cancelled:
+            showTunAuthSheet = false
+            tunAuthTriggeredByConnect = false
+            showToast(s.tunAuthCancelledToast)
+        case .failed(let message):
+            tunAuthError = message
+        }
+    }
+
+    public func fallbackToSystemProxyAndConnect() async {
+        tunAuthTriggeredByConnect = false
+        tunAuthError = nil
+        showTunAuthSheet = false
+        settings.tunEnabled = false
+        settings.systemProxyEnabled = true
+        persistSettings()
+        await connect()
+    }
+
+    public func revokeTunAuthorization() async {
+        let s = strings
+        if settings.tunEnabled {
+            settings.tunEnabled = false
+            persistSettings()
+            await restartIfConnected()
+        }
+        let result = await TunPermissionService.revokeAuthorization(isEn: s.isEn)
+        refreshTunAuthStatus()
+        switch result {
+        case .succeeded:
+            showToast(s.tunAuthRevokedToast)
+        case .cancelled:
+            showToast(s.tunAuthCancelledToast)
+        case .failed(let message):
+            showToast(message, isError: true)
+        }
+    }
+
+    public func setBypassSettings(lan: Bool? = nil, cn: Bool? = nil) async {
+        if let lan { settings.bypassLan = lan }
+        if let cn { settings.bypassCn = cn }
+        persistSettings()
+        await restartIfConnected()
+    }
+
+    public func setMixedPort(_ port: Int) async {
+        let clamped = min(max(port, 1024), 65535)
+        settings.mixedPort = clamped
+        persistSettings()
+        await restartIfConnected()
+    }
+
+    public func setCoreOption(_ mutate: (inout AppSettings) -> Void) async {
+        mutate(&settings)
+        persistSettings()
+        await restartIfConnected()
+    }
+
+    private static func currentSystemColorScheme() -> ColorScheme {
+        let style = UserDefaults.standard.string(forKey: "AppleInterfaceStyle")
+        return style?.caseInsensitiveCompare("Dark") == .orderedSame ? .dark : .light
+    }
+
+    private static func resolveScheme(for theme: ThemePreference) -> ColorScheme {
+        switch theme {
+        case .light: return .light
+        case .dark: return .dark
+        case .system: return currentSystemColorScheme()
+        }
+    }
+
+    public func startObservingAppearance() {
+        if systemThemeObserver == nil {
+            systemThemeObserver = DistributedNotificationCenter.default().addObserver(
+                forName: NSNotification.Name("AppleInterfaceThemeChangedNotification"),
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    let resolved = Self.resolveScheme(for: self.settings.theme)
+                    if self.resolvedColorScheme != resolved {
+                        self.resolvedColorScheme = resolved
+                    }
+                }
+            }
+        }
+        guard appearanceObserver == nil, let app = NSApp else { return }
+        applyAppearance()
+        appearanceObserver = app.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.settings.theme == .system else { return }
+                let resolved = Self.resolveScheme(for: .system)
+                if self.resolvedColorScheme != resolved {
+                    self.resolvedColorScheme = resolved
+                }
+            }
+        }
+    }
+
+    public func applyAppearance(_ theme: ThemePreference? = nil) {
+        let effectiveTheme = theme ?? settings.theme
+        let resolved = Self.resolveScheme(for: effectiveTheme)
+        if resolvedColorScheme != resolved {
+            resolvedColorScheme = resolved
+        }
+        guard let app = NSApp else { return }
+        let targetAppearance: NSAppearance? = switch effectiveTheme {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
+        if app.appearance != targetAppearance {
+            app.appearance = targetAppearance
+        }
+    }
+
+    public func setTheme(_ theme: ThemePreference) {
+        settings.theme = theme
+        persistSettings()
+        applyAppearance(theme)
+    }
+
+    public func setLocale(_ locale: AppLocalePreference) {
+        settings.locale = locale
+        persistSettings()
+    }
+
+    public func setKeepRunningInMenuBar(_ keep: Bool) {
+        settings.keepRunningInMenuBar = keep
+        persistSettings()
+    }
+
+    public func setLaunchAtLogin(_ enabled: Bool) {
+        settings.launchAtLogin = enabled
+        persistSettings()
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+        } catch {
+            // Best-effort when running unpackaged via `swift run` without an app bundle identifier
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    // MARK: - Updates & Utilities
+
+    public func checkForUpdates(silent: Bool) async {
+        guard !isCheckingUpdates else { return }
+        isCheckingUpdates = true
+        defer { isCheckingUpdates = false }
+
+        let latest = await updateService.checkLatestRelease()
+        availableUpdate = latest
+        if latest != nil {
+            if !silent {
+                showUpdateSheet = true
+            }
+        } else if !silent {
+            showToast(strings.upToDateMessage)
+        }
+    }
+
+    public func copyToPasteboard(_ text: String, toastMessage: String? = nil) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        if let toastMessage {
+            showToast(toastMessage)
+        }
+    }
+
+    public func showToast(_ text: String, isError: Bool = false) {
+        toastTask?.cancel()
+        toast = ToastMessage(text: text, isError: isError)
+        toastTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                self?.toast = nil
+            }
+        }
+    }
+}
