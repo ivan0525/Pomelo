@@ -167,6 +167,20 @@ std::wstring FileBaseName(const std::wstring& path) {
   return path.substr(pos + 1);
 }
 
+bool EndsWithExeInsensitive(const std::wstring& path) {
+  if (path.size() < 4) return false;
+  const wchar_t expected[4] = {L'.', L'e', L'x', L'e'};
+  const size_t start = path.size() - 4;
+  for (size_t i = 0; i < 4; ++i) {
+    wchar_t c = path[start + i];
+    if (c >= L'A' && c <= L'Z') {
+      c = static_cast<wchar_t>(c - L'A' + L'a');
+    }
+    if (c != expected[i]) return false;
+  }
+  return true;
+}
+
 }  // namespace
 
 void RegisterUrlProtocols() {
@@ -259,6 +273,11 @@ DesktopBridge::DesktopBridge(HWND hwnd, flutter::BinaryMessenger* messenger)
       [this](const auto& call, auto result) {
         HandleMethodCall(call, std::move(result));
       });
+  graceful_quit_msg_ = ::RegisterWindowMessageW(L"PomeloGracefulQuit");
+  if (graceful_quit_msg_ != 0 && hwnd_ != nullptr) {
+    ::ChangeWindowMessageFilterEx(hwnd_, graceful_quit_msg_, MSGFLT_ALLOW,
+                                  nullptr);
+  }
   CreateTrayIcon();
 }
 
@@ -408,6 +427,11 @@ void DesktopBridge::SendActionToDart(const std::string& method,
 
 bool DesktopBridge::HandleWindowMessage(HWND hwnd, UINT message, WPARAM wparam,
                                         LPARAM lparam, LRESULT* result) {
+  if (graceful_quit_msg_ != 0 && message == graceful_quit_msg_) {
+    RequestDartQuit();
+    *result = 1;
+    return true;
+  }
   switch (message) {
     case WM_POMELO_TRAY: {
       UINT event = LOWORD(lparam);
@@ -461,10 +485,20 @@ bool DesktopBridge::HandleWindowMessage(HWND hwnd, UINT message, WPARAM wparam,
       }
       break;
     }
+    case WM_QUERYENDSESSION: {
+      if ((static_cast<ULONG_PTR>(lparam) & ENDSESSION_CLOSEAPP) != 0) {
+        *result = TRUE;
+        return true;
+      }
+      break;
+    }
     case WM_ENDSESSION: {
       if (wparam) {
         SaveWindowGeometry(hwnd);
         RemoveTrayIcon();
+        if ((static_cast<ULONG_PTR>(lparam) & ENDSESSION_CLOSEAPP) != 0) {
+          RequestDartQuit();
+        }
       }
       break;
     }
@@ -637,6 +671,30 @@ void DesktopBridge::HandleMethodCall(
     }
     HINSTANCE res = ::ShellExecuteW(hwnd_, L"runas", exe.c_str(), nullptr,
                                     nullptr, SW_SHOWNORMAL);
+    bool ok = reinterpret_cast<INT_PTR>(res) > 32;
+    result->Success(flutter::EncodableValue(ok));
+    return;
+  }
+
+  if (method == "launchInstaller") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    std::string path = args ? ReadStringArg(*args, "path") : "";
+    bool silent = args ? ReadBoolArg(*args, "silent", true) : true;
+    std::wstring wpath = Utf16FromUtf8(path);
+    DWORD attrs =
+        wpath.empty() ? INVALID_FILE_ATTRIBUTES : ::GetFileAttributesW(wpath.c_str());
+    if (wpath.empty() || !EndsWithExeInsensitive(wpath) ||
+        attrs == INVALID_FILE_ATTRIBUTES ||
+        (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+      result->Success(flutter::EncodableValue(false));
+      return;
+    }
+    std::wstring params =
+        silent ? L"/SP- /SILENT /NORESTART /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS"
+               : L"";
+    HINSTANCE res = ::ShellExecuteW(
+        hwnd_, L"open", wpath.c_str(),
+        params.empty() ? nullptr : params.c_str(), nullptr, SW_SHOWNORMAL);
     bool ok = reinterpret_cast<INT_PTR>(res) > 32;
     result->Success(flutter::EncodableValue(ok));
     return;

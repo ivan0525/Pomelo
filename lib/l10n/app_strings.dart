@@ -10,10 +10,7 @@ class AppStrings {
 
   final bool isEn;
 
-  static AppStrings resolve(
-    AppLocalePreference pref,
-    Locale platformLocale,
-  ) {
+  static AppStrings resolve(AppLocalePreference pref, Locale platformLocale) {
     final useEn = switch (pref) {
       AppLocalePreference.en => true,
       AppLocalePreference.zh => false,
@@ -66,8 +63,7 @@ class AppStrings {
   // Proxies
   String get proxiesTitle => isEn ? 'Proxies' : '代理节点';
   String get testAll => isEn ? 'Connectivity Test' : '连通性测试';
-  String get searchNodesHint =>
-      isEn ? 'Search nodes...' : '搜索节点名称...';
+  String get searchNodesHint => isEn ? 'Search nodes...' : '搜索节点名称...';
   String get noGroupsEmpty => isEn ? 'No profiles or nodes' : '暂无订阅与节点';
   String get goImportProfile => isEn ? 'Import Profile' : '前往导入订阅';
   String get unselected => isEn ? 'Not selected' : '未选择';
@@ -85,18 +81,13 @@ class AppStrings {
       : '已切换至 $profileName · $nodeName';
   String testingGroupToast(String groupName) =>
       isEn ? 'Testing [$groupName]...' : '正在测速 [$groupName]...';
-  String get sortByLatencyOn =>
-      isEn ? 'Sorted by latency' : '已按延迟从低到高排序';
-  String get sortByDefault =>
-      isEn ? 'Restored default order' : '已恢复默认节点顺序';
-  String get hideTimeoutOn =>
-      isEn ? 'Hiding timed-out nodes' : '已隐藏超时节点';
-  String get hideTimeoutOff =>
-      isEn ? 'Showing all nodes' : '已显示全部节点';
+  String get sortByLatencyOn => isEn ? 'Sorted by latency' : '已按延迟从低到高排序';
+  String get sortByDefault => isEn ? 'Restored default order' : '已恢复默认节点顺序';
+  String get hideTimeoutOn => isEn ? 'Hiding timed-out nodes' : '已隐藏超时节点';
+  String get hideTimeoutOff => isEn ? 'Showing all nodes' : '已显示全部节点';
   String testingProfileToast(String name) =>
       isEn ? 'Testing $name...' : '正在测速 $name...';
-  String get noMatchingNodes =>
-      isEn ? 'No matching nodes' : '没有匹配的节点';
+  String get noMatchingNodes => isEn ? 'No matching nodes' : '没有匹配的节点';
 
   // Profiles
   String get profilesTitle => isEn ? 'Profiles' : '订阅配置';
@@ -110,13 +101,11 @@ class AppStrings {
   String get pasteLinkBtn => isEn ? 'Paste' : '粘贴链接';
   String get scanQrBtn => isEn ? 'Scan QR' : '扫码导入';
   String get localFileBtn => isEn ? 'Local File' : '本地文件';
-  String get pastedSubLink =>
-      isEn ? 'Subscription URL pasted' : '已从剪贴板填入订阅链接';
+  String get pastedSubLink => isEn ? 'Subscription URL pasted' : '已从剪贴板填入订阅链接';
   String get pastedShareLinks =>
       isEn ? 'Node share links pasted' : '已从剪贴板填入节点分享链接';
-  String get noValidClipboardLink => isEn
-      ? 'No valid subscription or node link found'
-      : '剪贴板中未检测到有效订阅或节点链接';
+  String get noValidClipboardLink =>
+      isEn ? 'No valid subscription or node link found' : '剪贴板中未检测到有效订阅或节点链接';
   String get qrRecognized => isEn ? 'QR code scanned' : '已识别订阅二维码';
   String importedLocal(String name) =>
       isEn ? 'Imported local profile: $name' : '已导入本地配置：$name';
@@ -128,8 +117,7 @@ class AppStrings {
   String get downloadingValidating =>
       isEn ? 'Downloading & validating...' : '正在下载并校验...';
   String get confirmDownloadApply => isEn ? 'Download & Apply' : '确认下载并应用';
-  String get noProfilesEmptyTitle =>
-      isEn ? 'No profiles yet' : '还没有订阅配置';
+  String get noProfilesEmptyTitle => isEn ? 'No profiles yet' : '还没有订阅配置';
   String get noProfilesEmptySubtitle => isEn
       ? 'Paste a subscription URL or scan a QR code to get started'
       : '粘贴订阅链接或扫描二维码即可开始使用';
@@ -142,13 +130,13 @@ class AppStrings {
   String get profileNameLabel => isEn ? 'Name' : '配置名称';
   String get profileNameInputHint => isEn ? 'Enter profile name' : '输入订阅名称';
   String get subUrlLabel => isEn ? 'Subscription URL' : '订阅链接';
-  String get subUrlInputHint =>
-      isEn ? 'Clash YAML subscription URL (https://...)' : 'Clash YAML 订阅链接 (https://...)';
+  String get subUrlInputHint => isEn
+      ? 'Clash YAML subscription URL (https://...)'
+      : 'Clash YAML 订阅链接 (https://...)';
   String get pasteNewLinkBtn => isEn ? 'Paste URL' : '粘贴新链接';
   String get scanReplaceBtn => isEn ? 'Scan QR' : '扫码替换';
   String get pastedNewLink => isEn ? 'New URL pasted' : '已粘贴新订阅链接';
-  String get noValidLink =>
-      isEn ? 'No valid URL in clipboard' : '剪贴板中未检测到有效链接';
+  String get noValidLink => isEn ? 'No valid URL in clipboard' : '剪贴板中未检测到有效链接';
   String get recognizedNewLink =>
       isEn ? 'New subscription URL scanned' : '已识别新订阅链接';
   String get autoUpdateLabel => isEn ? 'Auto-update Interval' : '定时自动更新';
@@ -160,12 +148,14 @@ class AppStrings {
   String get savedProfileInfo => isEn ? 'Profile saved' : '已保存订阅信息';
   String get saving => isEn ? 'Saving...' : '正在保存...';
   String get saveChanges => isEn ? 'Save Changes' : '保存修改';
-  String get yamlReadFailed => isEn ? 'Unable to read profile file' : '无法读取配置文件';
+  String get yamlReadFailed =>
+      isEn ? 'Unable to read profile file' : '无法读取配置文件';
   String yamlReadError(Object e) => isEn ? 'Read failed: $e' : '读取失败：$e';
   String yamlViewerTitle(String name) =>
       isEn ? 'YAML Config · $name' : 'YAML 配置 · $name';
   String get copyBtn => isEn ? 'Copy' : '复制';
-  String get copiedYaml => isEn ? 'YAML copied to clipboard' : '已复制 YAML 配置到剪贴板';
+  String get copiedYaml =>
+      isEn ? 'YAML copied to clipboard' : '已复制 YAML 配置到剪贴板';
   String get longTermValid => isEn ? 'No expiry' : '长期有效';
   String get expiredBadge => isEn ? 'Expired' : '已过期';
   String get quotaLowBadge => isEn ? 'Low quota' : '流量紧张';
@@ -234,17 +224,15 @@ class AppStrings {
   String get localeSystemSubtitle =>
       isEn ? 'Match device language' : '自动匹配设备系统语言';
 
-  String perAppBypassSubtitle(int count) => isEn
-      ? 'Bypass mode · $count apps excluded'
-      : '黑名单模式 · 已排除 $count 个应用';
+  String perAppBypassSubtitle(int count) =>
+      isEn ? 'Bypass mode · $count apps excluded' : '黑名单模式 · 已排除 $count 个应用';
   String perAppProxyOnlySubtitle(int count) => isEn
       ? 'Proxy-only mode · $count apps included'
       : '白名单模式 · 仅代理 $count 个应用';
 
   String get tunTitle => isEn ? 'TUN Virtual NIC' : 'TUN 虚拟网卡模式';
-  String get tunSubtitle => isEn
-      ? 'Capture system-wide L3 IP & UDP traffic'
-      : '接管全局三层 IP 流量与 UDP 转发';
+  String get tunSubtitle =>
+      isEn ? 'Capture system-wide L3 IP & UDP traffic' : '接管全局三层 IP 流量与 UDP 转发';
   String get tunWindowsAdminSubtitle => isEn
       ? 'Requires Administrator privileges & Wintun driver'
       : '需要管理员权限与 Wintun 驱动';
@@ -265,14 +253,11 @@ class AppStrings {
   String get tunAdminRequiredBody => isEn
       ? 'Wintun virtual network adapter requires elevated privileges on Windows. Relaunch Pomelo as Administrator?'
       : '在 Windows 上创建 Wintun 虚拟网卡需要管理员权限，是否以管理员身份重新启动 Pomelo？';
-  String get relaunchAsAdminBtn =>
-      isEn ? 'Relaunch as Admin' : '以管理员重启';
-  String get relaunchAsAdminFailed => isEn
-      ? 'Elevation cancelled or failed'
-      : '已取消或无法获取管理员权限';
+  String get relaunchAsAdminBtn => isEn ? 'Relaunch as Admin' : '以管理员重启';
+  String get relaunchAsAdminFailed =>
+      isEn ? 'Elevation cancelled or failed' : '已取消或无法获取管理员权限';
 
-  String get launchAtStartupTitle =>
-      isEn ? 'Launch at Startup' : '开机自启动';
+  String get launchAtStartupTitle => isEn ? 'Launch at Startup' : '开机自启动';
   String get launchAtStartupSubtitle => isEn
       ? 'Start Pomelo minimized in system tray on Windows sign-in'
       : '登录 Windows 时自动在系统托盘启动 Pomelo';
@@ -300,7 +285,8 @@ class AppStrings {
   String get adminBadge => isEn ? 'Admin' : '管理员';
   String get standardUserBadge => isEn ? 'Standard' : '普通权限';
 
-  String get perAppTitle => isEn ? 'Per-App Proxy (Android)' : '分应用代理 (Android)';
+  String get perAppTitle =>
+      isEn ? 'Per-App Proxy (Android)' : '分应用代理 (Android)';
   String get bypassLanTitle => isEn ? 'Bypass LAN & Mainland' : '绕过局域网及大陆地址';
   String get bypassLanSubtitle =>
       isEn ? 'Direct connection for LAN and domestic IPs' : '内网与国内直连不经过内核转发';
@@ -310,9 +296,8 @@ class AppStrings {
 
   String get batteryTitle =>
       isEn ? 'Background Keep-Alive (Battery)' : '后台防杀（电池优化白名单）';
-  String get batteryWhitelistedDesc => isEn
-      ? 'Whitelisted · keeps VPN alive when locked'
-      : '已加入白名单 · 后台锁屏不断连';
+  String get batteryWhitelistedDesc =>
+      isEn ? 'Whitelisted · keeps VPN alive when locked' : '已加入白名单 · 后台锁屏不断连';
   String get batteryUnwhitelistedDesc => isEn
       ? 'Recommended to prevent OS from killing VPN'
       : '建议加入白名单，防止系统清理代理进程';
@@ -327,7 +312,8 @@ class AppStrings {
   String get connLogsSubtitle => isEn
       ? 'Inspect live TCP/UDP sessions, matched rules & logs'
       : '查看活跃 TCP/UDP 会话、命中规则与内核日志';
-  String get rulesProvidersTitle => isEn ? 'Rules & Rule-Providers' : '分流规则与规则集';
+  String get rulesProvidersTitle =>
+      isEn ? 'Rules & Rule-Providers' : '分流规则与规则集';
   String get rulesProvidersSubtitle => isEn
       ? 'View active routing rules and rule-provider status'
       : '查看生效分流规则及 Rule-Providers 同步状态';
@@ -337,10 +323,9 @@ class AppStrings {
     required int mixedPort,
     required bool sniffer,
     required bool ipv6,
-  }) =>
-      isEn
-          ? '$dnsMode · Port $mixedPort · Sniffer ${sniffer ? "ON" : "OFF"} · IPv6 ${ipv6 ? "ON" : "OFF"}'
-          : '$dnsMode · 端口 $mixedPort · 嗅探${sniffer ? "开" : "关"} · IPv6${ipv6 ? "开" : "关"}';
+  }) => isEn
+      ? '$dnsMode · Port $mixedPort · Sniffer ${sniffer ? "ON" : "OFF"} · IPv6 ${ipv6 ? "ON" : "OFF"}'
+      : '$dnsMode · 端口 $mixedPort · 嗅探${sniffer ? "开" : "关"} · IPv6${ipv6 ? "开" : "关"}';
 
   String get closeOldConnTitle =>
       isEn ? 'Close Connections on Switch' : '切换节点断开旧连接';
@@ -362,20 +347,21 @@ class AppStrings {
 
   String get updateGeoNowTitle =>
       isEn ? 'Update GeoIP / GeoSite Now' : '立即更新 GeoIP / 规则库';
-  String get updateGeoNowSubtitle =>
-      isEn ? 'Manually sync latest GeoIP & GeoSite databases' : '手动同步最新 GeoIP / GeoSite 数据库';
+  String get updateGeoNowSubtitle => isEn
+      ? 'Manually sync latest GeoIP & GeoSite databases'
+      : '手动同步最新 GeoIP / GeoSite 数据库';
 
   String get themeRowTitle => isEn ? 'Theme' : '界面主题外观';
-  String get themeRowSubtitle =>
-      isEn ? 'Warm cream light default with eye-care dark mode' : '默认暖调奶黄浅色，支持深色护眼模式';
+  String get themeRowSubtitle => isEn
+      ? 'Warm cream light default with eye-care dark mode'
+      : '默认暖调奶黄浅色，支持深色护眼模式';
   String themeSwitched(String themeName) =>
       isEn ? 'Switched theme to $themeName' : '已切换至$themeName主题';
 
   String get delayUrlTitle => isEn ? 'Latency Test URL' : '延迟测速地址';
   String get checkUpdateTitle => isEn ? 'Check for Updates' : '检查更新';
-  String checkUpdateSubtitle(String version, String channel) => isEn
-      ? 'Current version $version · $channel'
-      : '当前版本 $version · $channel';
+  String checkUpdateSubtitle(String version, String channel) =>
+      isEn ? 'Current version $version · $channel' : '当前版本 $version · $channel';
   String get checkingUpdateToast =>
       isEn ? 'Checking Google Play for updates...' : '正在检查新版本...';
   String alreadyLatestVersion(String version) =>
@@ -401,6 +387,35 @@ class AppStrings {
       : '立即重启 Pomelo 以完成新版本安装？';
   String get restartNowBtn => isEn ? 'Restart Now' : '立即重启';
   String get laterBtn => isEn ? 'Later' : '稍后';
+  String get updateNowBtn => isEn ? 'Update Now' : '立即更新';
+  String get openInBrowserBtn => isEn ? 'Open in Browser' : '浏览器下载';
+  String get otaDownloadingTitle => isEn ? 'Downloading Update' : '正在下载更新';
+  String otaDownloadingProgress(String received, String total) =>
+      isEn ? '$received / $total' : '已下载 $received / $total';
+  String otaDownloadingUnknown(String received) =>
+      isEn ? 'Downloaded $received' : '已下载 $received';
+  String get otaVerifyingText => isEn
+      ? 'Verifying installer integrity (SHA-256)...'
+      : '正在校验安装包完整性 (SHA-256)...';
+  String get otaInstallingText => isEn
+      ? 'Closing Pomelo and starting installer...'
+      : '正在关闭 Pomelo 并启动安装程序...';
+  String get otaFailedTitle => isEn ? 'Update Failed' : '更新失败';
+  String get otaChecksumMismatch => isEn
+      ? 'Installer verification failed (SHA-256 mismatch). Please retry or download manually.'
+      : '安装包校验失败（SHA-256 不匹配），请重试或前往浏览器手动下载。';
+  String get otaLaunchFailed => isEn
+      ? 'Could not launch the installer automatically.'
+      : '无法自动启动安装程序，请重试或前往浏览器下载。';
+  String get otaDownloadCancelled =>
+      isEn ? 'Update download cancelled.' : '已取消更新下载。';
+  String get otaRetryBtn => isEn ? 'Retry' : '重试';
+  String get otaRetryInstallBtn => isEn ? 'Retry Install' : '重新启动安装';
+  String get otaCloseBtn => isEn ? 'Close' : '关闭';
+  String otaInstallerSize(String size) =>
+      isEn ? 'Installer size: $size' : '安装包大小：$size';
+  String sidebarUpdateAvailable(String version) =>
+      isEn ? 'Update $version available' : '发现新版本 $version';
   String get delayUrlUpdated => isEn ? 'Latency test URL updated' : '已更新测速地址';
   String get delayUrlInvalid =>
       isEn ? 'Please enter a valid HTTP/HTTPS URL' : '请输入有效的 HTTP/HTTPS 地址';
@@ -412,8 +427,7 @@ class AppStrings {
   String get appVersionLabel => isEn ? 'App Version' : '应用版本';
   String get coreVersionLabel => isEn ? 'Core Version' : '内核版本';
   String get licenseLabel => isEn ? 'License' : '开源协议';
-  String get openSourceLicensesTitle =>
-      isEn ? 'Open-Source Licenses' : '开源许可';
+  String get openSourceLicensesTitle => isEn ? 'Open-Source Licenses' : '开源许可';
   String get openSourceLicensesSubtitle =>
       isEn ? 'View third-party open-source notices' : '查看第三方开源组件与许可协议';
   String checkUpdateChannelSubtitle(String channel) =>
@@ -427,7 +441,8 @@ class AppStrings {
   String get snifferSubtitle => isEn
       ? 'Sniff HTTP/TLS/QUIC hostnames for accurate routing'
       : '嗅探 HTTP/TLS/QUIC 真实域名，提升分流命中率';
-  String get unifiedDelayTitle => isEn ? 'Unified Delay' : '统一延迟 (Unified Delay)';
+  String get unifiedDelayTitle =>
+      isEn ? 'Unified Delay' : '统一延迟 (Unified Delay)';
   String get unifiedDelaySubtitle => isEn
       ? 'Remove handshake overhead for consistent delay checks'
       : '去除握手延迟误差，测速结果更准确';
@@ -450,7 +465,8 @@ class AppStrings {
   // Connections & Logs sheet
   String activeConnectionsTab(int count) =>
       isEn ? 'Connections ($count)' : '活跃连接 ($count)';
-  String coreLogsTab(int count) => isEn ? 'Core Logs ($count)' : '内核日志 ($count)';
+  String coreLogsTab(int count) =>
+      isEn ? 'Core Logs ($count)' : '内核日志 ($count)';
   String get activeConnectionsShort => isEn ? 'Connections' : '活跃连接';
   String get liveLogsShort => isEn ? 'Live Logs' : '实时日志';
   String get closeAllBtn => isEn ? 'Close All' : '全部断开';
@@ -481,8 +497,7 @@ class AppStrings {
   String get updateAllBtn => isEn ? 'Update All' : '全部更新';
   String get syncingAllProviders =>
       isEn ? 'Syncing all rule-providers...' : '正在同步全部规则集...';
-  String get providersSynced =>
-      isEn ? 'All rule-providers synced' : '规则集已同步完成';
+  String get providersSynced => isEn ? 'All rule-providers synced' : '规则集已同步完成';
   String get ruleProvidersTab => isEn ? 'Rule-Providers' : '规则集';
   String get activeRulesTab => isEn ? 'Active Rules' : '生效规则';
   String get searchRulesHint =>
@@ -502,12 +517,14 @@ class AppStrings {
       ? 'Pomelo ready · mihomo v1.19.34 core loaded'
       : 'Pomelo 就绪 · mihomo v1.19.34 核心模块已加载';
   String get startingInProgress => isEn ? 'Starting...' : '正在启动中...';
-  String get importProfileFirst =>
-      isEn ? 'Please import a profile on the Profiles tab first' : '请先在「订阅」页导入配置文件';
+  String get importProfileFirst => isEn
+      ? 'Please import a profile on the Profiles tab first'
+      : '请先在「订阅」页导入配置文件';
   String get vpnPermissionCancelled =>
       isEn ? 'VPN permission denied' : '已取消 VPN 授权';
-  String get profileFileMissing =>
-      isEn ? 'Profile file missing, please re-import or refresh' : '配置文件不存在，请重新导入或更新订阅';
+  String get profileFileMissing => isEn
+      ? 'Profile file missing, please re-import or refresh'
+      : '配置文件不存在，请重新导入或更新订阅';
   String get coreStartTimeout => isEn
       ? 'Core startup timed out, please check your config or network'
       : '内核启动超时，请检查配置或网络后重试';
@@ -566,11 +583,9 @@ class AppStrings {
   String testFailed(Object e) => isEn ? 'Latency test failed: $e' : '测速失败：$e';
   String get connectBeforeCheck =>
       isEn ? 'Please connect VPN before checking' : '请先连接代理后再检测';
-  String checkOk(int ms) => isEn
-      ? '204 OK · Outbound latency $ms ms'
-      : '204 响应正常 · 出口延迟 $ms ms';
-  String get checkTimeout =>
-      isEn ? 'Outbound node timed out' : '当前出口节点连接超时';
+  String checkOk(int ms) =>
+      isEn ? '204 OK · Outbound latency $ms ms' : '204 响应正常 · 出口延迟 $ms ms';
+  String get checkTimeout => isEn ? 'Outbound node timed out' : '当前出口节点连接超时';
   String get connectionClosed => isEn ? 'Connection closed' : '已关闭该连接';
   String get allConnectionsClosed =>
       isEn ? 'Closed all active connections' : '已断开全部活跃连接';

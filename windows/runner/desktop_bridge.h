@@ -72,6 +72,7 @@ class DesktopBridge {
 
   HWND hwnd_ = nullptr;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
+  UINT graceful_quit_msg_ = 0;
   bool tray_created_ = false;
   bool minimize_to_tray_ = true;
   bool quitting_ = false;

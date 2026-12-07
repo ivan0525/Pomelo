@@ -6,10 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/models/proxy_models.dart';
 import '../core/models/vpn_models.dart';
 import '../core/platform/desktop_bridge.dart';
+import '../core/services/app_update_service.dart';
 import '../l10n/app_strings.dart';
 import '../state/pomelo_providers.dart';
 import '../theme/pomelo_theme.dart';
 import '../widgets/pomelo_widgets.dart';
+import '../widgets/windows_ota_dialog.dart';
 import 'dashboard_page.dart';
 import 'profiles_page.dart';
 import 'proxies_page.dart';
@@ -18,10 +20,7 @@ import 'settings_page.dart';
 /// Windows desktop shell featuring a persistent left navigation sidebar,
 /// responsive centered content pane, and Win32 system tray synchronization.
 class DesktopShell extends ConsumerStatefulWidget {
-  const DesktopShell({
-    super.key,
-    required this.onDeepLinkReceived,
-  });
+  const DesktopShell({super.key, required this.onDeepLinkReceived});
 
   final void Function(String rawUri) onDeepLinkReceived;
 
@@ -131,6 +130,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     final activeIndex = ref.watch(activeTabProvider);
     final settings = ref.watch(settingsProvider);
     final runtime = ref.watch(pomeloControllerProvider);
+    final availableUpdate = ref.watch(availableWindowsUpdateProvider);
     final s = AppStrings.of(context, settings.locale);
 
     ref.listen<PomeloRuntimeState>(pomeloControllerProvider, (_, _) {
@@ -155,9 +155,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
 
     final statusColor = runtime.isConnected
         ? c.accentMint
-        : (runtime.vpnStatus == VpnStatus.error
-            ? c.accentCoral
-            : c.textMuted);
+        : (runtime.vpnStatus == VpnStatus.error ? c.accentCoral : c.textMuted);
 
     return Scaffold(
       backgroundColor: c.bgPage,
@@ -283,6 +281,100 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
 
                 const Spacer(),
 
+                if (availableUpdate != null) ...[
+                  Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(14),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () {
+                        if (AppUpdateService.isWindowsInstallerUpdate(
+                          availableUpdate,
+                        )) {
+                          unawaited(
+                            showWindowsOtaUpdateDialog(
+                              context,
+                              ref,
+                              release: availableUpdate,
+                              strings: s,
+                            ),
+                          );
+                        } else {
+                          final url =
+                              availableUpdate.downloadUrl ??
+                              availableUpdate.releaseUrl ??
+                              '';
+                          if (url.isEmpty) return;
+                          final notes =
+                              (availableUpdate.releaseNotes ?? '')
+                                  .trim()
+                                  .isNotEmpty
+                              ? availableUpdate.releaseNotes!.trim()
+                              : s.releaseNotesEmpty;
+                          unawaited(
+                            showGithubUpdateDialog(
+                              context,
+                              title: s.newVersionFoundTitle(
+                                availableUpdate.latestVersion ?? '',
+                              ),
+                              releaseNotes: notes,
+                              laterLabel: s.laterBtn,
+                              downloadLabel: s.downloadUpdateBtn,
+                              onDownload: () => ref
+                                  .read(vpnBridgeProvider)
+                                  .openExternalUrl(url),
+                            ),
+                          );
+                        }
+                      },
+                      child: Ink(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: c.accentYellowBg,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: c.accentYellow.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.system_update_alt_rounded,
+                              size: 16,
+                              color: c.accentYellowText,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                s.sidebarUpdateAvailable(
+                                  availableUpdate.latestVersion ?? '',
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: c.accentYellowText,
+                                ),
+                              ),
+                            ),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              size: 16,
+                              color: c.accentYellowText,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+
                 // Live Desktop Status Card
                 Container(
                   padding: const EdgeInsets.all(12),
@@ -310,8 +402,8 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                               runtime.isConnected
                                   ? s.connected
                                   : (runtime.isConnecting
-                                      ? s.connecting
-                                      : s.vpnStopped),
+                                        ? s.connecting
+                                        : s.vpnStopped),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -328,22 +420,21 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                         '${settings.mode.modeLabel(s.isEn)} · ${settings.tunEnabled ? "TUN" : (settings.systemProxyEnabled ? s.systemProxyTitle : "HTTP")}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: c.textSecondary,
-                        ),
+                        style: TextStyle(fontSize: 11, color: c.textSecondary),
                       ),
                       if (runtime.isConnected) ...[
                         const SizedBox(height: 8),
                         Consumer(
                           builder: (context, ref, _) {
                             final down = ref.watch(
-                              pomeloTelemetryProvider
-                                  .select((t) => t.downBytesPerSec),
+                              pomeloTelemetryProvider.select(
+                                (t) => t.downBytesPerSec,
+                              ),
                             );
                             final up = ref.watch(
-                              pomeloTelemetryProvider
-                                  .select((t) => t.upBytesPerSec),
+                              pomeloTelemetryProvider.select(
+                                (t) => t.upBytesPerSec,
+                              ),
                             );
                             return Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -397,9 +488,4 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
   }
 }
 
-typedef AppSettingsStateCompat = (
-  ProxyMode,
-  bool,
-  dynamic,
-  bool,
-);
+typedef AppSettingsStateCompat = (ProxyMode, bool, dynamic, bool);

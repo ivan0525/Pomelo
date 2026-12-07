@@ -62,7 +62,7 @@
   - 提供连接状态仪表盘、实时上下行速率曲线、活跃连接排查与核心日志查看。
   - 支持浅色 / 深色主题与简体中文 / English 双语切换。
   - 集成 Android 桌面小组件、系统通知栏快捷设置磁贴（Quick Settings Tile）与桌面图标快捷方式。
-  - Windows 桌面端支持系统代理（免管理员权限开箱即用）、可选 Wintun TUN 模式、系统托盘快捷控制、开机自启、单实例与 `clash://`/`mihomo://` 协议关联。
+  - Windows 桌面端支持系统代理（免管理员权限开箱即用）、可选 Wintun TUN 模式、系统托盘快捷控制、开机自启、单实例、`clash://`/`mihomo://` 协议关联，以及向导式安装与安全应用内 OTA 在线更新。
 
 ### 下载与安装
 
@@ -70,7 +70,7 @@
 
 - `Pomelo-v*-arm64-v8a.apk`：适用于绝大多数现代 Android 手机与平板（ARM64）。
 - `Pomelo-v*-x86_64.apk`：适用于 x86_64 模拟器与部分平板设备。
-- `Pomelo-v*-windows-x64.zip`：适用于 Windows 10/11 (x64) 桌面端免安装压缩包。
+- `Pomelo-v*-windows-x64-setup.exe`：适用于 Windows 10/11 (x64) 桌面端的向导式安装程序（含中文/英文向导、桌面与开始菜单快捷方式、协议关联与标准卸载）。
 - 下载后可通过 Release 附带的 `SHA256SUMS.txt` / `SHA256SUMS-windows.txt` 校验文件完整性。
 
 ### 从源码构建
@@ -113,6 +113,9 @@ flutter build appbundle --release \
 flutter build windows --release \
   --dart-define=DIST_CHANNEL=direct \
   --dart-define=GITHUB_REPO=ivan0525/Pomelo
+
+# 打包 Windows Setup 安装向导程序 (需 Inno Setup 6，输出至 dist/)
+powershell -ExecutionPolicy Bypass -File ./windows/installer/build_installer.ps1
 ```
 
 > **签名说明**：构建 Release 包前，请先准备签名密钥并在 `android/key.properties` 中配置 `storePassword`、`keyPassword`、`keyAlias` 与 `storeFile`。`key.properties` 与 `.jks` / `.keystore` 文件已纳入 `.gitignore`，请妥善保管并勿提交至版本库。
@@ -187,15 +190,15 @@ Pomelo/
   - Live throughput sparklines, active connection inspector, and core log viewer.
   - Light & dark themes with full English and Simplified Chinese localization.
   - Android home-screen widget, Quick Settings tile, and launcher shortcuts.
-  - Windows desktop client with System Proxy (no Admin needed), optional Wintun TUN mode, system tray quick controls, launch at startup, single-instance handoff, and `clash://`/`mihomo://` URL protocol support.
+  - Windows desktop client with System Proxy (no Admin needed), optional Wintun TUN mode, system tray quick controls, launch at startup, single-instance handoff, `clash://`/`mihomo://` URL protocol support, guided installer wizard, and verified in-app OTA updates.
 
 ### Download
 
-Pre-built signed APKs, Windows x64 archives, and SHA-256 checksums are available on [GitHub Releases](https://github.com/ivan0525/Pomelo/releases):
+Pre-built signed APKs, Windows x64 setup installers, and SHA-256 checksums are available on [GitHub Releases](https://github.com/ivan0525/Pomelo/releases):
 
 - `Pomelo-v*-arm64-v8a.apk` — Recommended for most modern Android devices (ARM64).
 - `Pomelo-v*-x86_64.apk` — For x86_64 emulators and tablets.
-- `Pomelo-v*-windows-x64.zip` — Portable Windows 10/11 (x64) desktop bundle.
+- `Pomelo-v*-windows-x64-setup.exe` — Guided Windows 10/11 (x64) desktop installer with Start Menu/Desktop shortcuts and standard uninstaller.
 
 ### Build from Source
 
@@ -228,6 +231,9 @@ flutter build appbundle --release --dart-define=DIST_CHANNEL=play
 flutter build windows --release \
   --dart-define=DIST_CHANNEL=direct \
   --dart-define=GITHUB_REPO=ivan0525/Pomelo
+
+# Package Windows Setup Installer (requires Inno Setup 6, outputs to dist/)
+powershell -ExecutionPolicy Bypass -File ./windows/installer/build_installer.ps1
 
 # 3. Run checks and tests
 cd core && go test -v -tags "with_gvisor,cmfa" ./...

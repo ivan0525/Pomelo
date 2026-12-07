@@ -30,8 +30,7 @@ final pomeloStorageProvider = Provider<PomeloStorage>((ref) {
   return PomeloStorage(ref.watch(sharedPreferencesProvider));
 });
 
-final desktopBridgeProvider =
-    Provider<DesktopBridge>((ref) => DesktopBridge());
+final desktopBridgeProvider = Provider<DesktopBridge>((ref) => DesktopBridge());
 
 final vpnBridgeProvider = Provider<VpnBridge>((ref) {
   if (Platform.isWindows) {
@@ -40,8 +39,9 @@ final vpnBridgeProvider = Provider<VpnBridge>((ref) {
   return VpnBridge();
 });
 
-final configGeneratorProvider =
-    Provider<ConfigGenerator>((ref) => const ConfigGenerator());
+final configGeneratorProvider = Provider<ConfigGenerator>(
+  (ref) => const ConfigGenerator(),
+);
 
 final subscriptionServiceProvider = Provider<SubscriptionService>((ref) {
   return SubscriptionService(
@@ -50,8 +50,12 @@ final subscriptionServiceProvider = Provider<SubscriptionService>((ref) {
   );
 });
 
-final appUpdateServiceProvider =
-    Provider<AppUpdateService>((ref) => AppUpdateService());
+final appUpdateServiceProvider = Provider<AppUpdateService>(
+  (ref) => AppUpdateService(),
+);
+
+final availableWindowsUpdateProvider =
+    StateProvider<GithubReleaseUpdateResult?>((ref) => null);
 
 final activeTabProvider = StateProvider<int>((ref) => 0);
 
@@ -125,8 +129,9 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
   }
 }
 
-final settingsProvider =
-    StateNotifierProvider<SettingsNotifier, AppSettings>((ref) {
+final settingsProvider = StateNotifierProvider<SettingsNotifier, AppSettings>((
+  ref,
+) {
   return SettingsNotifier(ref.watch(pomeloStorageProvider));
 });
 
@@ -164,11 +169,8 @@ class ProfilesState {
 }
 
 class ProfilesNotifier extends StateNotifier<ProfilesState> {
-  ProfilesNotifier(
-    this._storage,
-    this._service, [
-    this._readLocale,
-  ]) : super(const ProfilesState()) {
+  ProfilesNotifier(this._storage, this._service, [this._readLocale])
+    : super(const ProfilesState()) {
     _init();
   }
 
@@ -176,9 +178,9 @@ class ProfilesNotifier extends StateNotifier<ProfilesState> {
   final SubscriptionService _service;
   final AppLocalePreference Function()? _readLocale;
 
-  bool get _isEn =>
-      AppStrings.current(_readLocale?.call() ?? _storage.loadSettings().locale)
-          .isEn;
+  bool get _isEn => AppStrings.current(
+    _readLocale?.call() ?? _storage.loadSettings().locale,
+  ).isEn;
 
   Future<void> _init() async {
     final loaded = _storage.loadProfiles();
@@ -203,8 +205,7 @@ class ProfilesNotifier extends StateNotifier<ProfilesState> {
 
     state = ProfilesState(
       profiles: saved,
-      activeProfileId:
-          activeId ?? (saved.isNotEmpty ? saved.first.id : null),
+      activeProfileId: activeId ?? (saved.isNotEmpty ? saved.first.id : null),
     );
   }
 
@@ -351,14 +352,15 @@ class ProfilesNotifier extends StateNotifier<ProfilesState> {
   }
 }
 
-final profilesProvider =
-    StateNotifierProvider<ProfilesNotifier, ProfilesState>((ref) {
-  return ProfilesNotifier(
-    ref.watch(pomeloStorageProvider),
-    ref.watch(subscriptionServiceProvider),
-    () => ref.read(settingsProvider).locale,
-  );
-});
+final profilesProvider = StateNotifierProvider<ProfilesNotifier, ProfilesState>(
+  (ref) {
+    return ProfilesNotifier(
+      ref.watch(pomeloStorageProvider),
+      ref.watch(subscriptionServiceProvider),
+      () => ref.read(settingsProvider).locale,
+    );
+  },
+);
 
 /// High-frequency runtime telemetry isolated from structural VPN/proxy state
 /// so per-second updates only rebuild active speed/timer widgets.
@@ -413,11 +415,7 @@ final pomeloConnectionsProvider = StateProvider<List<ConnectionItem>>(
 final pomeloLogsProvider = StateProvider<List<LogEntry>>((ref) {
   final s = AppStrings.current(ref.read(settingsProvider).locale);
   return [
-    LogEntry(
-      type: 'info',
-      payload: s.coreReadyLog,
-      timestamp: DateTime.now(),
-    ),
+    LogEntry(type: 'info', payload: s.coreReadyLog, timestamp: DateTime.now()),
   ];
 });
 
@@ -553,10 +551,12 @@ class PomeloRuntimeState {
       proxies: proxies ?? this.proxies,
       groupOrder: groupOrder ?? this.groupOrder,
       profileNodes: profileNodes ?? this.profileNodes,
-      activeGroupName:
-          clearActiveGroup ? null : (activeGroupName ?? this.activeGroupName),
-      selectedNodeName:
-          clearSelectedNode ? null : (selectedNodeName ?? this.selectedNodeName),
+      activeGroupName: clearActiveGroup
+          ? null
+          : (activeGroupName ?? this.activeGroupName),
+      selectedNodeName: clearSelectedNode
+          ? null
+          : (selectedNodeName ?? this.selectedNodeName),
       testingNodes: testingNodes ?? this.testingNodes,
       connections: connections ?? this.connections,
       logs: logs ?? this.logs,
@@ -567,7 +567,7 @@ class PomeloRuntimeState {
 
 class PomeloController extends StateNotifier<PomeloRuntimeState> {
   PomeloController(this._ref)
-      : super(_initialState(_ref.read(settingsProvider).locale)) {
+    : super(_initialState(_ref.read(settingsProvider).locale)) {
     _listenNativeVpn();
     _syncExistingNativeVpn();
     _listenActiveProfile();
@@ -644,7 +644,7 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
   int _inspectorListeners = 0;
   int _activeMixedPort = 7890;
   final Map<String, ({int mtimeMs, int size, ParsedProxiesPreview preview})>
-      _parsedPreviewCache = {};
+  _parsedPreviewCache = {};
 
   void _resetTelemetryAndConnections() {
     _ref.read(pomeloTelemetryProvider.notifier).state =
@@ -812,7 +812,8 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
         return;
       }
 
-      final changed = prevActive == null ||
+      final changed =
+          prevActive == null ||
           prevActive.id != nextActive.id ||
           prevActive.updatedAt != nextActive.updatedAt ||
           prevActive.filePath != nextActive.filePath;
@@ -884,12 +885,16 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
       }
 
       if (desiredNode != null && primaryGroup != null) {
-        final hops =
-            _findSelectionPath(updatedProxies, primaryGroup, desiredNode);
+        final hops = _findSelectionPath(
+          updatedProxies,
+          primaryGroup,
+          desiredNode,
+        );
         for (final hop in hops) {
           final group = updatedProxies[hop.group];
           if (group != null) {
-            final isAuto = group.groupType == ProxyGroupType.urlTest ||
+            final isAuto =
+                group.groupType == ProxyGroupType.urlTest ||
                 group.groupType == ProxyGroupType.fallback;
             updatedProxies[hop.group] = group.copyWith(
               now: hop.member,
@@ -899,8 +904,9 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
         }
       } else if (primaryGroup != null) {
         final resolved = ResolvedOutbound.resolve(updatedProxies, primaryGroup);
-        final resolvedNode =
-            resolved != null ? updatedProxies[resolved.nodeName] : null;
+        final resolvedNode = resolved != null
+            ? updatedProxies[resolved.nodeName]
+            : null;
         if (resolvedNode != null && isRealLeafNode(resolvedNode)) {
           desiredNode = resolvedNode.name;
         }
@@ -1003,10 +1009,7 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
       return _s.importProfileFirst;
     }
 
-    state = state.copyWith(
-      vpnStatus: VpnStatus.connecting,
-      clearError: true,
-    );
+    state = state.copyWith(vpnStatus: VpnStatus.connecting, clearError: true);
 
     final settings = _ref.read(settingsProvider);
     final bridge = _ref.read(vpnBridgeProvider);
@@ -1028,7 +1031,9 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
       }
 
       final sharedDir = await bridge.getSharedContainerDir();
-      final homeDir = await storage.resolveHomeDir(sharedContainerDir: sharedDir);
+      final homeDir = await storage.resolveHomeDir(
+        sharedContainerDir: sharedDir,
+      );
       await _ensureBundledGeoAssets(homeDir);
       final rawFile = File(profile.filePath);
       if (!await rawFile.exists()) {
@@ -1039,7 +1044,9 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
 
       final port = await ConfigGenerator.pickAvailablePort();
       final effectiveMixedPort =
-          await ConfigGenerator.pickAvailablePortOrPreferred(settings.mixedPort);
+          await ConfigGenerator.pickAvailablePortOrPreferred(
+            settings.mixedPort,
+          );
       _activeMixedPort = effectiveMixedPort;
       final secret = ConfigGenerator.generateSecret();
       final controllerAddr = '127.0.0.1:$port';
@@ -1099,10 +1106,7 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
       state = state.copyWith(vpnStatus: VpnStatus.disconnected);
       return _s.platformUnsupported;
     } catch (e) {
-      state = state.copyWith(
-        vpnStatus: VpnStatus.error,
-        errorMessage: '$e',
-      );
+      state = state.copyWith(vpnStatus: VpnStatus.error, errorMessage: '$e');
       return _s.startFailed(e);
     }
   }
@@ -1231,7 +1235,9 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
         // Prefer the original proxy-groups ordering from the active profile YAML
         final preferredOrder = await _readPreferredGroupOrder();
         final availableGroups = loaded.values
-            .where((e) => e.isGroup && !e.hidden && e.name.toUpperCase() != 'GLOBAL')
+            .where(
+              (e) => e.isGroup && !e.hidden && e.name.toUpperCase() != 'GLOBAL',
+            )
             .map((e) => e.name)
             .toSet();
         groupOrder = [
@@ -1244,7 +1250,11 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
         if (pending != null &&
             pending.profileId == activeProfileId &&
             primaryGroup != null) {
-          final hops = _findSelectionPath(loaded, primaryGroup, pending.nodeName);
+          final hops = _findSelectionPath(
+            loaded,
+            primaryGroup,
+            pending.nodeName,
+          );
           for (final hop in hops) {
             preConnectSelections[hop.group] = hop.member;
           }
@@ -1253,7 +1263,8 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
         // Apply pre-connect user selections onto the live mihomo core
         for (final sel in preConnectSelections.entries) {
           final liveGroup = loaded[sel.key];
-          final supportsPreSelect = liveGroup != null &&
+          final supportsPreSelect =
+              liveGroup != null &&
               (liveGroup.groupType == ProxyGroupType.selector ||
                   liveGroup.groupType == ProxyGroupType.urlTest ||
                   liveGroup.groupType == ProxyGroupType.fallback);
@@ -1279,9 +1290,12 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
       }
     } catch (_) {}
 
-    final nextProfileNodes = Map<String, List<ProxyNode>>.from(state.profileNodes);
+    final nextProfileNodes = Map<String, List<ProxyNode>>.from(
+      state.profileNodes,
+    );
     if (activeProfileId != null && proxies.isNotEmpty) {
-      final existingList = nextProfileNodes[activeProfileId] ?? const <ProxyNode>[];
+      final existingList =
+          nextProfileNodes[activeProfileId] ?? const <ProxyNode>[];
       final existingNames = <String>{};
       final merged = <ProxyNode>[];
       for (final node in existingList) {
@@ -1302,8 +1316,9 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
     }
 
     final primaryGroup = _primaryGroupIn(groupOrder, proxies);
-    final resolved =
-        primaryGroup != null ? ResolvedOutbound.resolve(proxies, primaryGroup) : null;
+    final resolved = primaryGroup != null
+        ? ResolvedOutbound.resolve(proxies, primaryGroup)
+        : null;
     final resolvedNode = resolved != null ? proxies[resolved.nodeName] : null;
     String? nextSelectedNode;
     if (resolvedNode != null && isRealLeafNode(resolvedNode)) {
@@ -1450,9 +1465,10 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
     String targetNode,
   ) {
     final visited = <String>{startGroup};
-    final queue = <({String group, List<({String group, String member})> hops})>[
-      (group: startGroup, hops: const []),
-    ];
+    final queue =
+        <({String group, List<({String group, String member})> hops})>[
+          (group: startGroup, hops: const []),
+        ];
 
     while (queue.isNotEmpty) {
       final current = queue.removeAt(0);
@@ -1479,10 +1495,14 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
 
   /// Selects a leaf node inside [profileId] (Shadowrocket-style).
   /// Switches the active profile automatically if clicking a node from another profile.
-  Future<String> selectSubscriptionNode(String profileId, String nodeName) async {
+  Future<String> selectSubscriptionNode(
+    String profileId,
+    String nodeName,
+  ) async {
     final profilesState = _ref.read(profilesProvider);
-    final targetProfile =
-        profilesState.profiles.where((p) => p.id == profileId).firstOrNull;
+    final targetProfile = profilesState.profiles
+        .where((p) => p.id == profileId)
+        .firstOrNull;
     if (targetProfile == null) return _s.noAvailableProfile;
 
     final currentActiveId = profilesState.activeProfileId;
@@ -1495,7 +1515,8 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
         for (final hop in hops) {
           final group = updatedProxies[hop.group];
           if (group == null) continue;
-          final isAuto = group.groupType == ProxyGroupType.urlTest ||
+          final isAuto =
+              group.groupType == ProxyGroupType.urlTest ||
               group.groupType == ProxyGroupType.fallback;
           if (state.isConnected && _apiClient != null) {
             await _apiClient!.selectProxy(hop.group, hop.member);
@@ -1536,15 +1557,18 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
       final preview = await _readParsedPreviewFromFile(targetProfile.filePath);
       if (preview != null) {
         final updatedProxies = Map<String, ProxyNode>.from(preview.proxies);
-        final primaryName =
-            _primaryGroupIn(preview.groupOrder, updatedProxies);
+        final primaryName = _primaryGroupIn(preview.groupOrder, updatedProxies);
         if (primaryName != null) {
-          final hops =
-              _findSelectionPath(updatedProxies, primaryName, nodeName);
+          final hops = _findSelectionPath(
+            updatedProxies,
+            primaryName,
+            nodeName,
+          );
           for (final hop in hops) {
             final group = updatedProxies[hop.group];
             if (group != null) {
-              final isAuto = group.groupType == ProxyGroupType.urlTest ||
+              final isAuto =
+                  group.groupType == ProxyGroupType.urlTest ||
                   group.groupType == ProxyGroupType.fallback;
               updatedProxies[hop.group] = group.copyWith(
                 now: hop.member,
@@ -1576,7 +1600,8 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
     if (group == null) return _s.groupNotFound;
 
     final updatedProxies = Map<String, ProxyNode>.from(state.proxies);
-    final isAutoGroup = group.groupType == ProxyGroupType.urlTest ||
+    final isAutoGroup =
+        group.groupType == ProxyGroupType.urlTest ||
         group.groupType == ProxyGroupType.fallback;
 
     if (state.isConnected && _apiClient != null) {
@@ -1609,10 +1634,7 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
       } catch (_) {}
     }
 
-    state = state.copyWith(
-      proxies: updatedProxies,
-      activeGroupName: groupName,
-    );
+    state = state.copyWith(proxies: updatedProxies, activeGroupName: groupName);
 
     // If connected and the newly resolved outbound has no latency yet, probe it automatically
     if (state.isConnected) {
@@ -1675,7 +1697,7 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
   };
 
   Future<Map<String, ({String server, int port, String type})>>
-      _loadOfflineEndpoints() async {
+  _loadOfflineEndpoints() async {
     final profile = _ref.read(profilesProvider).activeProfile;
     if (profile == null) return const {};
     return _loadEndpointsForProfile(profile);
@@ -1723,8 +1745,9 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
 
     if (nodeName == 'DIRECT') {
       final uri = Uri.tryParse(_ref.read(settingsProvider).delayTestUrl);
-      final host =
-          (uri != null && uri.host.isNotEmpty) ? uri.host : 'www.gstatic.com';
+      final host = (uri != null && uri.host.isNotEmpty)
+          ? uri.host
+          : 'www.gstatic.com';
       final port = (uri != null && uri.hasPort)
           ? uri.port
           : (uri?.scheme == 'https' ? 443 : 80);
@@ -1745,9 +1768,12 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
     }
 
     final fallback = fallbackEndpoints[nodeName];
-    final server =
-        (node?.server != null && node!.server!.isNotEmpty) ? node.server : fallback?.server;
-    final port = (node?.port != null && node!.port! > 0) ? node.port : fallback?.port;
+    final server = (node?.server != null && node!.server!.isNotEmpty)
+        ? node.server
+        : fallback?.server;
+    final port = (node?.port != null && node!.port! > 0)
+        ? node.port
+        : fallback?.port;
     final type = node?.type ?? fallback?.type ?? '';
     if (server == null || server.isEmpty || port == null || port <= 0) {
       return -1;
@@ -1796,7 +1822,9 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
       final existing = updated[name];
       if (existing != null) {
         updated[name] = existing.copyWith(
-          history: [ProxyHistoryEntry(time: now, delay: leafDelays[name] ?? -1)],
+          history: [
+            ProxyHistoryEntry(time: now, delay: leafDelays[name] ?? -1),
+          ],
         );
       }
     }
@@ -1825,9 +1853,7 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
     final existing = state.proxies[nodeName];
     if (existing == null) return _s.nodeNotFound;
 
-    state = state.copyWith(
-      testingNodes: {...state.testingNodes, nodeName},
-    );
+    state = state.copyWith(testingNodes: {...state.testingNodes, nodeName});
 
     try {
       final int delayMs;
@@ -1835,13 +1861,15 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
         final url = _ref.read(settingsProvider).delayTestUrl;
         delayMs = await _apiClient!.testProxyDelay(nodeName, url: url);
       } else {
-        final needsFallback = existing.isGroup ||
+        final needsFallback =
+            existing.isGroup ||
             existing.server == null ||
             existing.server!.isEmpty ||
             existing.port == null ||
             existing.port! <= 0;
-        final fallback =
-            needsFallback ? await _loadOfflineEndpoints() : const <String, ({String server, int port, String type})>{};
+        final fallback = needsFallback
+            ? await _loadOfflineEndpoints()
+            : const <String, ({String server, int port, String type})>{};
         delayMs = await _measureOfflineNodeDelay(nodeName, fallback);
       }
 
@@ -1915,8 +1943,10 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
         }
       }
 
-      final leafDelays =
-          await _measureOfflineBatch(leafTargets, fallbackEndpoints);
+      final leafDelays = await _measureOfflineBatch(
+        leafTargets,
+        fallbackEndpoints,
+      );
       _applyOfflineDelays(updated, leafTargets, groupTargets, leafDelays, now);
       state = state.copyWith(proxies: updated, testingNodes: const {});
       final reachableCount = leafDelays.values.where((d) => d > 0).length;
@@ -1968,8 +1998,9 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
 
     try {
       final now = DateTime.now();
-      final nextProfileNodes =
-          Map<String, List<ProxyNode>>.from(state.profileNodes);
+      final nextProfileNodes = Map<String, List<ProxyNode>>.from(
+        state.profileNodes,
+      );
       final nextProxies = Map<String, ProxyNode>.from(state.proxies);
       var reachableCount = 0;
 
@@ -2003,7 +2034,8 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
         final nodes = nodesByProfile[profile.id] ?? const <ProxyNode>[];
         if (nodes.isEmpty) continue;
 
-        final useLive = profile.id == activeProfileId &&
+        final useLive =
+            profile.id == activeProfileId &&
             state.isConnected &&
             _apiClient != null;
 
@@ -2016,8 +2048,9 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
           final endpoints = await _loadEndpointsForProfile(profile);
           const batchSize = 8;
           for (var i = 0; i < nodes.length; i += batchSize) {
-            final end =
-                (i + batchSize < nodes.length) ? i + batchSize : nodes.length;
+            final end = (i + batchSize < nodes.length)
+                ? i + batchSize
+                : nodes.length;
             final batch = nodes.sublist(i, end);
             final measured = await Future.wait(
               batch.map((node) async {
@@ -2025,8 +2058,9 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
                 final server = (node.server != null && node.server!.isNotEmpty)
                     ? node.server
                     : ep?.server;
-                final port =
-                    (node.port != null && node.port! > 0) ? node.port : ep?.port;
+                final port = (node.port != null && node.port! > 0)
+                    ? node.port
+                    : ep?.port;
                 final type = ep?.type ?? node.type;
                 if (server == null ||
                     server.isEmpty ||
@@ -2037,8 +2071,9 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
                 final ms = await _measureTcpDelay(
                   server,
                   port,
-                  isUdpOnlyProtocol:
-                      _udpOnlyProtocols.contains(type.toLowerCase()),
+                  isUdpOnlyProtocol: _udpOnlyProtocols.contains(
+                    type.toLowerCase(),
+                  ),
                 );
                 return MapEntry(node.name, ms);
               }),
@@ -2077,7 +2112,7 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
   }
 
   Future<Map<String, ({String server, int port, String type})>>
-      _loadEndpointsForProfile(Profile profile) async {
+  _loadEndpointsForProfile(Profile profile) async {
     try {
       final preview = await _readParsedPreviewFromFile(profile.filePath);
       if (preview == null) return const {};
@@ -2166,8 +2201,10 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
           leafTargets.add(name);
         }
       }
-      final leafDelays =
-          await _measureOfflineBatch(leafTargets, fallbackEndpoints);
+      final leafDelays = await _measureOfflineBatch(
+        leafTargets,
+        fallbackEndpoints,
+      );
       _applyOfflineDelays(updated, leafTargets, groupTargets, leafDelays, now);
       state = state.copyWith(proxies: updated, testingNodes: const {});
       return _s.groupTestDone(leafDelays.values.where((d) => d > 0).length);
@@ -2192,8 +2229,7 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
       await _apiClient!.closeConnection(id);
     }
     final connsNotifier = _ref.read(pomeloConnectionsProvider.notifier);
-    connsNotifier.state =
-        connsNotifier.state.where((c) => c.id != id).toList();
+    connsNotifier.state = connsNotifier.state.where((c) => c.id != id).toList();
     return _s.connectionClosed;
   }
 
@@ -2221,5 +2257,5 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
 
 final pomeloControllerProvider =
     StateNotifierProvider<PomeloController, PomeloRuntimeState>((ref) {
-  return PomeloController(ref);
-});
+      return PomeloController(ref);
+    });

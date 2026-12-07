@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 /// deep link handoff, and UAC elevation helpers.
 class DesktopBridge {
   DesktopBridge({MethodChannel? channel})
-      : _channel = channel ?? const MethodChannel('com.pomelo.pomelo/desktop');
+    : _channel = channel ?? const MethodChannel('com.pomelo.pomelo/desktop');
 
   final MethodChannel _channel;
   Future<void> Function(String action)? _trayActionHandler;
@@ -60,7 +60,8 @@ class DesktopBridge {
       );
       if (map == null) return null;
       final isEn = PlatformDispatcher.instance.locale.languageCode != 'zh';
-      final name = (map['name'] as String?) ?? (isEn ? 'Local Profile' : '本地配置');
+      final name =
+          (map['name'] as String?) ?? (isEn ? 'Local Profile' : '本地配置');
       final content = (map['content'] as String?) ?? '';
       return (name: name, content: content);
     } on MissingPluginException {
@@ -70,10 +71,9 @@ class DesktopBridge {
 
   Future<bool> openExternalUrl(String url) async {
     try {
-      final opened = await _channel.invokeMethod<bool>(
-        'openExternalUrl',
-        {'url': url},
-      );
+      final opened = await _channel.invokeMethod<bool>('openExternalUrl', {
+        'url': url,
+      });
       return opened == true;
     } on MissingPluginException {
       return false;
@@ -99,10 +99,9 @@ class DesktopBridge {
 
   Future<bool> setLaunchAtStartup(bool enabled) async {
     try {
-      final ok = await _channel.invokeMethod<bool>(
-        'setLaunchAtStartup',
-        {'enabled': enabled},
-      );
+      final ok = await _channel.invokeMethod<bool>('setLaunchAtStartup', {
+        'enabled': enabled,
+      });
       return ok == true;
     } on MissingPluginException {
       return false;
@@ -111,10 +110,9 @@ class DesktopBridge {
 
   Future<void> setMinimizeToTray(bool enabled) async {
     try {
-      await _channel.invokeMethod<void>(
-        'setMinimizeToTray',
-        {'enabled': enabled},
-      );
+      await _channel.invokeMethod<void>('setMinimizeToTray', {
+        'enabled': enabled,
+      });
     } on MissingPluginException {
       // Ignore in widget tests without Win32 runner
     }
@@ -166,6 +164,21 @@ class DesktopBridge {
   Future<bool> relaunchAsAdmin() async {
     try {
       final ok = await _channel.invokeMethod<bool>('relaunchAsAdmin');
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<bool> launchInstaller(
+    String installerPath, {
+    bool silent = true,
+  }) async {
+    try {
+      final ok = await _channel.invokeMethod<bool>('launchInstaller', {
+        'path': installerPath,
+        'silent': silent,
+      });
       return ok == true;
     } on MissingPluginException {
       return false;

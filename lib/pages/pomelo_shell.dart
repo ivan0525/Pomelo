@@ -11,6 +11,7 @@ import '../l10n/app_strings.dart';
 import '../state/pomelo_providers.dart';
 import '../theme/pomelo_theme.dart';
 import '../widgets/pomelo_widgets.dart';
+import '../widgets/windows_ota_dialog.dart';
 import 'dashboard_page.dart';
 import 'desktop_shell.dart';
 import 'profiles_page.dart';
@@ -44,8 +45,10 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
       _checkShortcutAction();
       _runAutoRefresh();
     });
-    _updateCheckTimer =
-        Timer(const Duration(seconds: 2), _checkForUpdateSilently);
+    _updateCheckTimer = Timer(
+      const Duration(seconds: 2),
+      _checkForUpdateSilently,
+    );
   }
 
   @override
@@ -75,25 +78,46 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
       final ver = await _vpnBridge.getAppVersion();
       final abi = await _vpnBridge.getDeviceAbi();
       if (!mounted || ver == null) return;
-      final res = await ref.read(appUpdateServiceProvider).checkGithubRelease(
+      final res = await ref
+          .read(appUpdateServiceProvider)
+          .checkGithubRelease(
             currentVersion: ver.versionName,
             preferredAbi: abi,
           );
       if (!mounted || res.status != GithubUpdateStatus.updateAvailable) return;
+      if (Platform.isWindows) {
+        ref.read(availableWindowsUpdateProvider.notifier).state = res;
+      }
+      if (_showingUpdateDialog || !mounted) return;
       final s = AppStrings.of(context, ref.read(settingsProvider).locale);
       final targetUrl = res.downloadUrl ?? res.releaseUrl;
       if (targetUrl == null || targetUrl.isEmpty) return;
-      final notes = (res.releaseNotes ?? '').trim().isNotEmpty
-          ? res.releaseNotes!.trim()
-          : s.releaseNotesEmpty;
-      await showGithubUpdateDialog(
-        context,
-        title: s.newVersionFoundTitle(res.latestVersion ?? ''),
-        releaseNotes: notes,
-        laterLabel: s.laterBtn,
-        downloadLabel: s.downloadUpdateBtn,
-        onDownload: () => _vpnBridge.openExternalUrl(targetUrl),
-      );
+      _showingUpdateDialog = true;
+      try {
+        if (Platform.isWindows &&
+            AppUpdateService.isWindowsInstallerUpdate(res)) {
+          await showWindowsOtaUpdateDialog(
+            context,
+            ref,
+            release: res,
+            strings: s,
+          );
+        } else {
+          final notes = (res.releaseNotes ?? '').trim().isNotEmpty
+              ? res.releaseNotes!.trim()
+              : s.releaseNotesEmpty;
+          await showGithubUpdateDialog(
+            context,
+            title: s.newVersionFoundTitle(res.latestVersion ?? ''),
+            releaseNotes: notes,
+            laterLabel: s.laterBtn,
+            downloadLabel: s.downloadUpdateBtn,
+            onDownload: () => _vpnBridge.openExternalUrl(targetUrl),
+          );
+        }
+      } finally {
+        _showingUpdateDialog = false;
+      }
     } catch (_) {
       // Ignore silently on unsupported installs or unit test environments
     }
@@ -127,10 +151,7 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(
-                s.laterBtn,
-                style: TextStyle(color: c.textMuted),
-              ),
+              child: Text(s.laterBtn, style: TextStyle(color: c.textMuted)),
             ),
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(true),
@@ -185,8 +206,9 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
     try {
       if (action == 'toggle_vpn') {
         ref.read(activeTabProvider.notifier).state = 0;
-        final msg =
-            await ref.read(pomeloControllerProvider.notifier).toggleConnection();
+        final msg = await ref
+            .read(pomeloControllerProvider.notifier)
+            .toggleConnection();
         if (mounted) PomeloToast.show(context, msg);
       } else if (action == 'scan_qr') {
         final scanned = await Navigator.of(context).push<String>(
@@ -210,8 +232,9 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
 
   Future<void> _runAutoRefresh() async {
     try {
-      final activeUpdated =
-          await ref.read(profilesProvider.notifier).autoRefreshDueProfiles();
+      final activeUpdated = await ref
+          .read(profilesProvider.notifier)
+          .autoRefreshDueProfiles();
       if (activeUpdated && mounted) {
         await ref.read(pomeloControllerProvider.notifier).reloadActiveProfile();
       }
@@ -309,9 +332,9 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
                           for (var i = 0; i < tabs.length; i++)
                             Expanded(
                               child: GestureDetector(
-                                onTap: () => ref
-                                    .read(activeTabProvider.notifier)
-                                    .state = i,
+                                onTap: () =>
+                                    ref.read(activeTabProvider.notifier).state =
+                                        i,
                                 child: AnimatedContainer(
                                   duration: const Duration(milliseconds: 200),
                                   decoration: BoxDecoration(

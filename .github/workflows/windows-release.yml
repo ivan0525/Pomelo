@@ -94,29 +94,27 @@ jobs:
             --dart-define=DIST_CHANNEL=direct `
             --dart-define=GITHUB_REPO=${{ github.repository }}
 
-      - name: Package ZIP & SHA-256 checksum
+      - name: Build Windows Setup Installer (Inno Setup) & SHA-256 checksum
         shell: pwsh
         run: |
-          $versionTag = "${{ steps.meta.outputs.version_tag }}"
-          $releaseDir = "build/windows/x64/runner/Release"
-          if (-not (Test-Path "$releaseDir/pomelo.exe")) {
-            throw "Release binary not found at $releaseDir/pomelo.exe"
+          $iscc = (Get-Command "ISCC.exe" -ErrorAction SilentlyContinue)?.Source
+          if (-not $iscc -and (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           }
-          if (-not (Test-Path "$releaseDir/pomelo-core.exe")) {
-            throw "Bundled pomelo-core.exe missing from $releaseDir"
+          if (-not $iscc -and (Test-Path "C:\Program Files\Inno Setup 6\ISCC.exe")) {
+            $iscc = "C:\Program Files\Inno Setup 6\ISCC.exe"
           }
-          if (-not (Test-Path "$releaseDir/wintun.dll")) {
-            throw "Bundled wintun.dll missing from $releaseDir"
+          if (-not $iscc) {
+            Write-Host "Installing Inno Setup 6 via Chocolatey..."
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) {
+              throw "Failed to install Inno Setup via Chocolatey"
+            }
           }
 
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          $zipName = "Pomelo-$versionTag-windows-x64.zip"
-          $zipPath = Join-Path "dist" $zipName
-          Compress-Archive -Path "$releaseDir\*" -DestinationPath $zipPath -Force
-
-          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $zipName" | Out-File -FilePath "dist/SHA256SUMS-windows.txt" -Encoding ascii
-          Get-Content "dist/SHA256SUMS-windows.txt"
+          powershell -ExecutionPolicy Bypass -File ./windows/installer/build_installer.ps1 `
+            -Version "${{ steps.meta.outputs.version_name }}" `
+            -Tag "${{ steps.meta.outputs.version_tag }}"
 
       - name: Upload Windows Release artifact
         uses: actions/upload-artifact@v4
@@ -135,17 +133,52 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $versionTag = "${{ steps.meta.outputs.version_tag }}"
+          $versionName = "${{ steps.meta.outputs.version_name }}"
           $isTagRelease = "${{ steps.meta.outputs.is_tag_release }}"
-          $zipPath = "dist/Pomelo-$versionTag-windows-x64.zip"
+          $installerPath = "dist/Pomelo-$versionTag-windows-x64-setup.exe"
           $sumPath = "dist/SHA256SUMS-windows.txt"
+
+          $notesFile = Join-Path ([System.IO.Path]::GetTempPath()) "pomelo-win-release-notes.md"
+          $notesContent = ""
+          if (Test-Path "CHANGELOG.md") {
+            $lines = Get-Content -Path "CHANGELOG.md" -Encoding utf8
+            $collecting = $false
+            $collected = [System.Collections.Generic.List[string]]::new()
+            $headerPrefix = "## [$versionName]"
+            foreach ($line in $lines) {
+              if ($line.StartsWith($headerPrefix)) {
+                $collecting = $true
+                $collected.Add($line)
+                continue
+              }
+              if ($collecting -and $line.StartsWith("## [")) {
+                break
+              }
+              if ($collecting) {
+                $collected.Add($line)
+              }
+            }
+            $notesContent = ($collected -join "`n").Trim()
+          }
+          if (-not [string]::IsNullOrWhiteSpace($notesContent)) {
+            $notesContent | Out-File -FilePath $notesFile -Encoding utf8
+          } elseif (Test-Path $notesFile) {
+            Remove-Item $notesFile -Force
+          }
 
           gh release view $versionTag *> $null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $versionTag $zipPath $sumPath --clobber
+            gh release upload $versionTag $installerPath $sumPath --clobber
           } elseif ($isTagRelease -eq 'true' -or "${{ github.event_name }}" -eq 'workflow_dispatch') {
-            gh release create $versionTag $zipPath $sumPath `
-              --title "Pomelo $versionTag" `
-              --generate-notes
+            if (Test-Path $notesFile) {
+              gh release create $versionTag $installerPath $sumPath `
+                --title "Pomelo $versionTag" `
+                --notes-file $notesFile
+            } else {
+              gh release create $versionTag $installerPath $sumPath `
+                --title "Pomelo $versionTag" `
+                --generate-notes
+            }
           } else {
             Write-Host "No existing GitHub Release found for $versionTag; skipping release creation on main push."
           }

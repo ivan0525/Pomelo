@@ -11,6 +11,7 @@ import '../l10n/app_strings.dart';
 import '../state/pomelo_providers.dart';
 import '../theme/pomelo_theme.dart';
 import '../widgets/pomelo_widgets.dart';
+import '../widgets/windows_ota_dialog.dart';
 
 class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key});
@@ -148,8 +149,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                 value: settings.tunEnabled,
                 onChanged: (v) async {
                   if (v && Platform.isWindows) {
-                    final elevated =
-                        await ref.read(desktopBridgeProvider).isElevated();
+                    final elevated = await ref
+                        .read(desktopBridgeProvider)
+                        .isElevated();
                     if (!elevated) {
                       if (context.mounted) {
                         await _promptAdminElevationForTun(context, s);
@@ -208,9 +210,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                   value: settings.minimizeToTray,
                   onChanged: (v) async {
                     await settingsNotifier.setMinimizeToTray(v);
-                    await ref
-                        .read(desktopBridgeProvider)
-                        .setMinimizeToTray(v);
+                    await ref.read(desktopBridgeProvider).setMinimizeToTray(v);
                     if (context.mounted) {
                       PomeloToast.show(context, s.minimizeToTrayToggled(v));
                     }
@@ -374,9 +374,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: c.bgCard,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text(
           s.tunAdminRequiredTitle,
           style: TextStyle(
@@ -2194,6 +2192,18 @@ class _AboutSheetState extends ConsumerState<_AboutSheet> {
     if (!context.mounted) return;
     switch (res.status) {
       case GithubUpdateStatus.updateAvailable:
+        if (Platform.isWindows) {
+          ref.read(availableWindowsUpdateProvider.notifier).state = res;
+          if (AppUpdateService.isWindowsInstallerUpdate(res)) {
+            await showWindowsOtaUpdateDialog(
+              context,
+              ref,
+              release: res,
+              strings: s,
+            );
+            return;
+          }
+        }
         final targetUrl = res.downloadUrl ?? res.releaseUrl ?? '';
         if (targetUrl.isEmpty) {
           PomeloToast.show(context, s.checkUpdateFailed);
