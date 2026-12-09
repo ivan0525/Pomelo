@@ -1,10 +1,10 @@
 ﻿; Pomelo Windows Setup Installer Script (Inno Setup 6)
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.8"
+  #define MyAppVersion "1.0.9"
 #endif
 #ifndef MyAppTag
-  #define MyAppTag "v1.0.8"
+  #define MyAppTag "v1.0.9"
 #endif
 #ifndef BuildDir
   #define BuildDir "..\..\build\windows\x64\runner\Release"

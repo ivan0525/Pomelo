@@ -10,6 +10,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.0.9] - 2026-12-09
+
+### Added
+- **Cross-Platform AdBlock (`mihomo` `.mrs` Rule-Provider)**: Added toggleable ad blocking across macOS, Android, iOS, and Windows with Balanced (`AWAvenue Ads Rule`, ~8.4 KB / 980 rules) and Strict (`AdRules Full`, ~2.15 MB / 223k rules) presets, mirror-fallback `.mrs` downloads with Zstandard header verification, zero-disconnect `PUT /configs?force=true` hot reload, inline `AND/NOT` domain allowlisting that preserves existing routing rules, session blocked counters, and one-click domain allowlisting from Connections.
+- **Native macOS Client & DMG Installer Wizard**: Added native SwiftUI macOS client (`macos/`) with Liquid Glass styling, menu bar background mode (hiding Dock icon on window close), privileged helper TUN mode with RFC1918 LAN DNS discovery, Shadowrocket `vless://` / `vmess://` share-link parsing, flat groupless node UI, and custom ULMO DMG installer packaging.
+- **Windows Desktop Client & Guided Installer**: Added Windows desktop client support with system proxy, optional Wintun TUN, system tray, Inno Setup guided installer, and in-app OTA updater.
+
+### Performance
+- **Android APK Size Reduction (~67%)**: Compressed native `.so` libraries for direct-channel APKs while preserving uncompressed 16 KB aligned Play AAB packaging, trimmed unused `tailscale` / `zerotier` / `easytier` Go tags in `libgojni.so`, enabled `--obfuscate --split-debug-info`, filtered unused locale resources, and removed unused `cupertino_icons` (`arm64-v8a` APK `102 MiB` -> `33.2 MiB`).
+- **macOS Settings Switch Latency & Bundle Size**: Cached SHA-256 helper checks with `open`/`fstat` off the main actor, trimmed macOS Go core tags, and applied `-Osize` / `dead_strip` / `ULMO` DMG compression (`arm64` DMG `32 MiB` -> `16.4 MiB`).
+
+---
+
 ## [1.0.8] - 2026-12-05
 
 ### Fixed
