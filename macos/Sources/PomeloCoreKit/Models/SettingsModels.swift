@@ -37,6 +37,149 @@ public enum DnsEnhancedMode: String, Codable, CaseIterable, Sendable, Identifiab
     public var apiValue: String { rawValue }
 }
 
+public enum AdBlockPreset: String, Codable, CaseIterable, Sendable, Identifiable {
+    case balanced = "balanced"
+    case strict = "strict"
+
+    public var id: String { rawValue }
+
+    public var relativePath: String {
+        switch self {
+        case .balanced:
+            return "./rulesets/pomelo-adblock-balanced.mrs"
+        case .strict:
+            return "./rulesets/pomelo-adblock-strict.mrs"
+        }
+    }
+
+    public var urls: [String] {
+        switch self {
+        case .balanced:
+            return [
+                "https://testingcf.jsdelivr.net/gh/TG-Twilight/AWAvenue-Ads-Rule@main/Filters/AWAvenue-Ads-Rule-Clash.mrs",
+                "https://fastly.jsdelivr.net/gh/TG-Twilight/AWAvenue-Ads-Rule@main/Filters/AWAvenue-Ads-Rule-Clash.mrs",
+                "https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/main/Filters/AWAvenue-Ads-Rule-Clash.mrs",
+            ]
+        case .strict:
+            return [
+                "https://testingcf.jsdelivr.net/gh/Cats-Team/AdRules@main/adrules-mihomo.mrs",
+                "https://fastly.jsdelivr.net/gh/Cats-Team/AdRules@main/adrules-mihomo.mrs",
+                "https://raw.githubusercontent.com/Cats-Team/AdRules/main/adrules-mihomo.mrs",
+            ]
+        }
+    }
+
+    public var primaryURL: String { urls[0] }
+
+    public var mirrorURLs: [String] { Array(urls.dropFirst()) }
+}
+
+public enum AdBlockRejectAction: String, Codable, CaseIterable, Sendable {
+    case reject = "reject"
+    case rejectDrop = "reject-drop"
+}
+
+public struct AdBlockConfig: Codable, Equatable, Sendable {
+    public var enabled: Bool
+    public var preset: AdBlockPreset
+    public var allowlist: [String]
+    public var rejectAction: AdBlockRejectAction
+
+    public init(
+        enabled: Bool = false,
+        preset: AdBlockPreset = .balanced,
+        allowlist: [String] = [],
+        rejectAction: AdBlockRejectAction = .reject
+    ) {
+        self.enabled = enabled
+        self.preset = preset
+        self.allowlist = allowlist
+        self.rejectAction = rejectAction
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case enabled, preset, allowlist, rejectAction
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let def = AdBlockConfig()
+        self.enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? def.enabled
+        self.preset = try c.decodeIfPresent(AdBlockPreset.self, forKey: .preset) ?? def.preset
+        self.allowlist = try c.decodeIfPresent([String].self, forKey: .allowlist) ?? def.allowlist
+        self.rejectAction = try c.decodeIfPresent(AdBlockRejectAction.self, forKey: .rejectAction) ?? def.rejectAction
+    }
+
+    public static func normalizeDomain(_ raw: String) -> String? {
+        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !s.isEmpty else { return nil }
+
+        for byte in s.utf8 {
+            if byte == 0x20 || byte == 0x09 || byte == 0x0D || byte == 0x0A {
+                return nil
+            }
+        }
+
+        if s.hasPrefix("https://") {
+            s.removeFirst("https://".count)
+        } else if s.hasPrefix("http://") {
+            s.removeFirst("http://".count)
+        }
+
+        if let cutIdx = s.firstIndex(where: { $0 == "/" || $0 == "?" || $0 == "#" }) {
+            s = String(s[..<cutIdx])
+        }
+
+        if let colonIdx = s.firstIndex(of: ":") {
+            let host = s[..<colonIdx]
+            let port = s[s.index(after: colonIdx)...]
+            guard !port.isEmpty, port.utf8.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }) else {
+                return nil
+            }
+            s = String(host)
+        }
+
+        if s.hasPrefix("+.") {
+            s.removeFirst(2)
+        } else if s.hasPrefix("*.") {
+            s.removeFirst(2)
+        } else if s.hasPrefix(".") {
+            s.removeFirst(1)
+        }
+
+        guard !s.isEmpty,
+              s.contains("."),
+              !s.hasPrefix("."),
+              !s.hasSuffix("."),
+              !s.contains("..") else {
+            return nil
+        }
+
+        for byte in s.utf8 {
+            let isLower = byte >= 0x61 && byte <= 0x7A
+            let isDigit = byte >= 0x30 && byte <= 0x39
+            if !isLower && !isDigit && byte != 0x2E && byte != 0x2D {
+                return nil
+            }
+        }
+
+        return s
+    }
+
+    public static func normalizeAllowlist(_ raw: [String]) -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        result.reserveCapacity(raw.count)
+        for entry in raw {
+            guard let domain = normalizeDomain(entry), seen.insert(domain).inserted else {
+                continue
+            }
+            result.append(domain)
+        }
+        return result
+    }
+}
+
 public struct AppSettings: Codable, Equatable, Sendable {
     public var theme: ThemePreference
     public var locale: AppLocalePreference
@@ -55,6 +198,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var mixedPort: Int
     public var launchAtLogin: Bool
     public var keepRunningInMenuBar: Bool
+    public var adBlock: AdBlockConfig
 
     public init(
         theme: ThemePreference = .system,
@@ -73,7 +217,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         dnsEnhancedMode: DnsEnhancedMode = .fakeIp,
         mixedPort: Int = 7890,
         launchAtLogin: Bool = false,
-        keepRunningInMenuBar: Bool = true
+        keepRunningInMenuBar: Bool = true,
+        adBlock: AdBlockConfig = AdBlockConfig()
     ) {
         self.theme = theme
         self.locale = locale
@@ -92,6 +237,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.mixedPort = (1024...65535).contains(mixedPort) ? mixedPort : 7890
         self.launchAtLogin = launchAtLogin
         self.keepRunningInMenuBar = keepRunningInMenuBar
+        self.adBlock = adBlock
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -100,6 +246,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         case geoAutoUpdate, closeConnectionsOnSwitch, ipv6Enabled
         case snifferEnabled, unifiedDelay, dnsEnhancedMode
         case mixedPort, launchAtLogin, keepRunningInMenuBar
+        case adBlock
     }
 
     public init(from decoder: Decoder) throws {
@@ -123,5 +270,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.mixedPort = (1024...65535).contains(decodedPort) ? decodedPort : 7890
         self.launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? def.launchAtLogin
         self.keepRunningInMenuBar = try c.decodeIfPresent(Bool.self, forKey: .keepRunningInMenuBar) ?? def.keepRunningInMenuBar
+        self.adBlock = try c.decodeIfPresent(AdBlockConfig.self, forKey: .adBlock) ?? def.adBlock
     }
 }

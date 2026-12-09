@@ -172,6 +172,73 @@ public struct AppStrings: Sendable {
             ? "Direct connections for private subnets and China GeoSite/GeoIP traffic"
             : "内网网段及中国大陆常见域名与 IP 走直连"
     }
+
+    // AdBlock
+    public var settingAdBlockTitle: String { isEn ? "AdBlock" : "广告拦截" }
+    public var settingAdBlockDesc: String {
+        isEn
+            ? "Block ads and trackers at the routing layer using Mihomo MRS rule-sets"
+            : "在分流层拦截广告与追踪域名，原生 MRS 规则集低内存高命中"
+    }
+    public var adBlockSyncing: String { isEn ? "Syncing ad-block rules..." : "正在同步广告拦截规则..." }
+    public var adBlockPresetBalanced: String { isEn ? "Balanced" : "均衡" }
+    public var adBlockPresetStrict: String { isEn ? "Strict" : "严格" }
+    public var adBlockPresetBalancedMeta: String {
+        isEn ? "AWAvenue · ~980 rules · Low false positives" : "AWAvenue · 约 980 条规则 · 轻量低误杀"
+    }
+    public var adBlockPresetStrictMeta: String {
+        isEn ? "AdRules · ~223k rules · Full coverage" : "AdRules · 约 22 万条规则 · 全面拦截"
+    }
+    public var adBlockAllowlistTitle: String { isEn ? "AdBlock Allowlist" : "广告拦截白名单" }
+    public var adBlockAllowlistSubtitle: String {
+        isEn ? "Domains and their subdomains bypass ad blocking." : "白名单中的域名及其子域名将跳过广告拦截。"
+    }
+    public func adBlockAllowlistButton(count: Int) -> String {
+        isEn ? "Allowlist (\(count))" : "白名单 (\(count))"
+    }
+    public var adBlockAllowlistPlaceholder: String {
+        isEn ? "Enter domain, e.g. example.com" : "输入域名，例如 example.com"
+    }
+    public var adBlockAddAction: String { isEn ? "Add" : "添加" }
+    public var adBlockInvalidDomain: String {
+        isEn ? "Enter a valid domain name (e.g. example.com)" : "请输入有效的域名（例如 example.com）"
+    }
+    public var adBlockDuplicateDomain: String {
+        isEn ? "Domain is already in the allowlist" : "该域名已在白名单中"
+    }
+    public var adBlockAllowlistEmpty: String {
+        isEn ? "No allowlisted domains yet" : "暂无白名单域名"
+    }
+    public var adBlockRecentlyBlockedTitle: String { isEn ? "Recently Blocked" : "近期拦截" }
+    public var adBlockAllowAction: String { isEn ? "Allow" : "放行" }
+    public var adBlockRefreshRules: String { isEn ? "Update Rules" : "更新规则" }
+    public var adBlockBlockedMetric: String { isEn ? "Ads Blocked" : "已拦截广告" }
+    public var adBlockDone: String { isEn ? "Done" : "完成" }
+    public var adBlockEnabledToast: String { isEn ? "AdBlock enabled" : "广告拦截已开启" }
+    public var adBlockDisabledToast: String { isEn ? "AdBlock disabled" : "广告拦截已关闭" }
+    public var adBlockPresetUpdatedToast: String { isEn ? "AdBlock preset updated" : "广告拦截规则集已切换" }
+    public var adBlockRulesUpdatedToast: String { isEn ? "AdBlock rules updated" : "广告拦截规则已更新" }
+    public func adBlockAllowlistAddedToast(_ domain: String) -> String {
+        isEn ? "Allowed \(domain)" : "已放行 \(domain)"
+    }
+    public func adBlockPresetLabel(_ preset: AdBlockPreset) -> String {
+        switch preset {
+        case .balanced: return adBlockPresetBalanced
+        case .strict: return adBlockPresetStrict
+        }
+    }
+    public func adBlockPresetMeta(_ preset: AdBlockPreset) -> String {
+        switch preset {
+        case .balanced: return adBlockPresetBalancedMeta
+        case .strict: return adBlockPresetStrictMeta
+        }
+    }
+    public func adBlockActiveSummary(ruleCount: Int, updatedAt: Date?) -> String {
+        let rel = PomeloFormatters.formatRelativeTime(updatedAt, isEn: isEn)
+        return isEn
+            ? "\(ruleCount) rules · Updated \(rel)"
+            : "\(ruleCount) 条规则 · \(rel)更新"
+    }
     public var settingMixedPortTitle: String { isEn ? "Mixed Proxy Port" : "混合代理端口 (Mixed Port)" }
     public var settingDnsModeTitle: String { isEn ? "DNS Enhanced Mode" : "DNS 增强模式" }
     public var settingSnifferTitle: String { isEn ? "Domain Sniffer" : "域名嗅探 (Sniffer)" }

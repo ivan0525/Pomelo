@@ -8,6 +8,7 @@ public struct SettingsView: View {
 
     @State private var portDraft: String
     @State private var delayUrlDraft: String
+    @State private var showAdBlockAllowlist = false
 
     public init(appState: PomeloAppState) {
         self.appState = appState
@@ -43,6 +44,8 @@ public struct SettingsView: View {
                                 set: { val in Task { await appState.setBypassSettings(lan: val, cn: val) } }
                             )
                         )
+                        rowDivider
+                        adBlockSettingRow(s)
                         rowDivider
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
@@ -313,6 +316,106 @@ public struct SettingsView: View {
         .onChange(of: appState.settings.delayTestUrl) { _, newUrl in
             delayUrlDraft = newUrl
         }
+        .sheet(isPresented: $showAdBlockAllowlist) {
+            AdBlockAllowlistSheet(appState: appState)
+        }
+    }
+
+    @ViewBuilder
+    private func adBlockSettingRow(_ s: AppStrings) -> some View {
+        let adBlock = appState.settings.adBlock
+        let provider = appState.adBlockRuleProvider
+
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 8) {
+                        Text(s.settingAdBlockTitle)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(palette.textPrimary)
+
+                        if appState.isSyncingAdBlock {
+                            ProgressView()
+                                .controlSize(.small)
+                        }
+                    }
+
+                    if appState.isSyncingAdBlock {
+                        Text(s.adBlockSyncing)
+                            .font(.caption)
+                            .foregroundStyle(palette.textSecondary)
+                    } else if let err = appState.adBlockError, !err.isEmpty {
+                        Text(err)
+                            .font(.caption)
+                            .foregroundStyle(palette.accentCoral)
+                            .lineLimit(2)
+                    } else if adBlock.enabled, let provider {
+                        Text(s.adBlockActiveSummary(ruleCount: provider.ruleCount, updatedAt: provider.updatedAt))
+                            .font(.caption)
+                            .foregroundStyle(palette.textSecondary)
+                    } else if adBlock.enabled {
+                        Text(s.adBlockPresetMeta(adBlock.preset))
+                            .font(.caption)
+                            .foregroundStyle(palette.textSecondary)
+                    } else {
+                        Text(s.settingAdBlockDesc)
+                            .font(.caption)
+                            .foregroundStyle(palette.textSecondary)
+                    }
+                }
+
+                Spacer()
+
+                Toggle(
+                    "",
+                    isOn: Binding(
+                        get: { appState.settings.adBlock.enabled },
+                        set: { val in Task { await appState.setAdBlockEnabled(val) } }
+                    )
+                )
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .disabled(appState.isSyncingAdBlock)
+            }
+
+            if adBlock.enabled {
+                HStack(spacing: 10) {
+                    Picker(
+                        "",
+                        selection: Binding(
+                            get: { appState.settings.adBlock.preset },
+                            set: { preset in Task { await appState.setAdBlockPreset(preset) } }
+                        )
+                    ) {
+                        Text(s.adBlockPresetBalanced).tag(AdBlockPreset.balanced)
+                        Text(s.adBlockPresetStrict).tag(AdBlockPreset.strict)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 180)
+                    .disabled(appState.isSyncingAdBlock)
+
+                    Spacer()
+
+                    Button {
+                        Task { await appState.refreshAdBlockRuleSet() }
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .help(s.adBlockRefreshRules)
+                    .pomeloGlassButton()
+                    .disabled(appState.isSyncingAdBlock)
+
+                    Button(s.adBlockAllowlistButton(count: adBlock.allowlist.count)) {
+                        showAdBlockAllowlist = true
+                    }
+                    .font(.caption.weight(.semibold))
+                    .pomeloGlassButton()
+                }
+            }
+        }
+        .padding(16)
     }
 
     @ViewBuilder
@@ -431,5 +534,148 @@ public struct SettingsView: View {
             return
         }
         Task { await appState.setCoreOption { $0.delayTestUrl = trimmed } }
+    }
+}
+
+private struct AdBlockAllowlistSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.pomeloPalette) private var palette
+    @Bindable var appState: PomeloAppState
+
+    @State private var domainDraft = ""
+    @State private var validationError: String?
+
+    var body: some View {
+        let s = appState.strings
+        let allowlist = appState.settings.adBlock.allowlist
+        let recentlyBlocked = appState.recentBlockedDomains.filter { !appState.isDomainAllowlisted($0) }
+
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(s.adBlockAllowlistTitle)
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(palette.textPrimary)
+                    Text(s.adBlockAllowlistSubtitle)
+                        .font(.caption)
+                        .foregroundStyle(palette.textSecondary)
+                }
+                Spacer()
+                Button(s.adBlockDone) {
+                    dismiss()
+                }
+                .pomeloGlassButton()
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    TextField(s.adBlockAllowlistPlaceholder, text: $domainDraft)
+                        .textFieldStyle(.roundedBorder)
+                        .autocorrectionDisabled()
+                        .onSubmit { submitDomain(s) }
+                    Button(s.adBlockAddAction) {
+                        submitDomain(s)
+                    }
+                    .pomeloGlassButton(prominent: true)
+                    .disabled(domainDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                if let validationError {
+                    Text(validationError)
+                        .font(.caption)
+                        .foregroundStyle(palette.accentCoral)
+                }
+            }
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if allowlist.isEmpty {
+                        Text(s.adBlockAllowlistEmpty)
+                            .font(.caption)
+                            .foregroundStyle(palette.textMuted)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .padding(.vertical, 20)
+                    } else {
+                        VStack(spacing: 6) {
+                            ForEach(allowlist, id: \.self) { domain in
+                                HStack {
+                                    Text(domain)
+                                        .font(.system(size: 13, design: .monospaced))
+                                        .foregroundStyle(palette.textPrimary)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    Button {
+                                        Task { await appState.removeAdBlockAllowlistDomain(domain) }
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .font(.caption)
+                                            .foregroundStyle(palette.accentCoral)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(palette.bgCardSoft)
+                                )
+                            }
+                        }
+                    }
+
+                    if !recentlyBlocked.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(s.adBlockRecentlyBlockedTitle)
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(palette.textSecondary)
+                                .textCase(.uppercase)
+
+                            VStack(spacing: 6) {
+                                ForEach(recentlyBlocked, id: \.self) { domain in
+                                    HStack {
+                                        Text(domain)
+                                            .font(.system(size: 12.5, design: .monospaced))
+                                            .foregroundStyle(palette.textSecondary)
+                                            .lineLimit(1)
+                                        Spacer()
+                                        Button(s.adBlockAllowAction) {
+                                            Task { _ = await appState.addAdBlockAllowlistDomain(domain) }
+                                        }
+                                        .font(.caption.weight(.semibold))
+                                        .pomeloGlassButton()
+                                    }
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .fill(palette.bgCardSoft.opacity(0.65))
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .padding(22)
+        .frame(width: 460, height: 420)
+        .onChange(of: domainDraft) { _, _ in
+            validationError = nil
+        }
+    }
+
+    private func submitDomain(_ s: AppStrings) {
+        guard let normalized = AdBlockConfig.normalizeDomain(domainDraft) else {
+            validationError = s.adBlockInvalidDomain
+            return
+        }
+        if AdBlockConfig.normalizeAllowlist(appState.settings.adBlock.allowlist).contains(normalized) {
+            validationError = s.adBlockDuplicateDomain
+            return
+        }
+        validationError = nil
+        domainDraft = ""
+        Task {
+            _ = await appState.addAdBlockAllowlistDomain(normalized)
+        }
     }
 }

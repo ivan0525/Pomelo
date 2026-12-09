@@ -134,6 +134,28 @@ public struct DashboardView: View {
                 .buttonStyle(.plain)
                 .shadow(color: orbAccent.opacity(isConnected ? 0.30 : 0.14), radius: 22, y: 8)
             }
+
+            if isConnected && appState.settings.adBlock.enabled {
+                Button {
+                    appState.selectedDestination = .connections
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "shield.lefthalf.filled")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.accentCoral)
+                        Text(s.adBlockBlockedMetric)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(palette.textSecondary)
+                        Text("\(appState.adBlockBlockedCount)")
+                            .font(.caption.monospacedDigit().weight(.bold))
+                            .foregroundStyle(palette.accentCoral)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+                    .pomeloGlassCapsule(interactive: true)
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 

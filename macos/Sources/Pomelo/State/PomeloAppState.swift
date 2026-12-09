@@ -90,6 +90,11 @@ public final class PomeloAppState {
     public var ruleProviders: [RuleProviderItem] = []
     public var isUpdatingGeo: Bool = false
 
+    public var isSyncingAdBlock: Bool = false
+    public var adBlockError: String? = nil
+    public var adBlockBlockedCount: Int = 0
+    public var recentBlockedDomains: [String] = []
+
     public var availableUpdate: AppReleaseInfo?
     public var showUpdateSheet: Bool = false
     public var isCheckingUpdates: Bool = false
@@ -99,6 +104,7 @@ public final class PomeloAppState {
     public let coreManager: CoreProcessManager
     public let subscriptionService: SubscriptionService
     public let updateService: MacUpdateService
+    public let adBlockRuleService: AdBlockRuleService
 
     @ObservationIgnored private var apiClient: MihomoAPIClient?
     @ObservationIgnored private var vpnStateTask: Task<Void, Never>?
@@ -108,6 +114,7 @@ public final class PomeloAppState {
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     @ObservationIgnored private var appearanceObserver: NSKeyValueObservation?
     @ObservationIgnored nonisolated(unsafe) private var systemThemeObserver: NSObjectProtocol?
+    @ObservationIgnored private var seenAdBlockConnectionIDs: Set<String> = []
 
     deinit {
         if let systemThemeObserver {
@@ -118,12 +125,14 @@ public final class PomeloAppState {
     public init(
         storage: PomeloStorage = PomeloStorage(),
         coreManager: CoreProcessManager = CoreProcessManager(),
-        updateService: MacUpdateService = MacUpdateService()
+        updateService: MacUpdateService = MacUpdateService(),
+        adBlockRuleService: AdBlockRuleService = AdBlockRuleService()
     ) {
         self.storage = storage
         self.coreManager = coreManager
         self.subscriptionService = SubscriptionService(storage: storage, coreManager: coreManager)
         self.updateService = updateService
+        self.adBlockRuleService = adBlockRuleService
 
         try? storage.ensureDirectories()
         storage.seedGeoDatabasesIfNeeded()
@@ -257,6 +266,7 @@ public final class PomeloAppState {
             stopTelemetryStreams()
             apiClient = nil
             currentTraffic = TrafficSample()
+            resetAdBlockSessionMetrics()
             if next.status == .error {
                 Task { await coreManager.clearStaleLoopbackSystemProxy() }
                 if let msg = next.errorMessage, !msg.isEmpty {
@@ -289,6 +299,7 @@ public final class PomeloAppState {
                 guard let self, !Task.isCancelled else { break }
                 await MainActor.run {
                     self.connectionSnapshot = snap
+                    self.recordAdBlockTelemetry(from: snap)
                 }
             }
         }
@@ -343,14 +354,36 @@ public final class PomeloAppState {
             return
         }
 
+        let usePrivilegedHelper = settings.tunEnabled && tunAuthStatus == .authorized
+        let homeDir = activeCoreHomeDirectory
+
+        var adBlockOpts: CoreAdBlockOptions? = nil
+        if settings.adBlock.enabled {
+            if !AdBlockRuleService.hasValidCache(homeDir: homeDir, preset: settings.adBlock.preset) {
+                isSyncingAdBlock = true
+                defer { isSyncingAdBlock = false }
+                do {
+                    try await ensureAdBlockCache(preset: settings.adBlock.preset, forceRefresh: false)
+                    adBlockError = nil
+                } catch {
+                    adBlockError = error.localizedDescription
+                    showToast(error.localizedDescription, isError: true)
+                }
+            }
+            if AdBlockRuleService.hasValidCache(homeDir: homeDir, preset: settings.adBlock.preset) {
+                adBlockOpts = CoreAdBlockOptions(config: settings.adBlock)
+            }
+        }
+
         let port = CoreProcessManager.pickAvailablePort(preferred: 19090)
         let controllerAddr = "127.0.0.1:\(port)"
         let secret = CoreProcessManager.generateControllerSecret()
-        let runtimeOpts = CoreRuntimeOptions(
+        var runtimeOpts = CoreRuntimeOptions(
             controllerAddress: controllerAddr,
             controllerSecret: secret,
             settings: settings
         )
+        runtimeOpts.adBlock = adBlockOpts
 
         storage.seedGeoDatabasesIfNeeded()
 
@@ -368,9 +401,7 @@ public final class PomeloAppState {
 
         trafficHistory.removeAll()
         logs.removeAll()
-
-        let usePrivilegedHelper = settings.tunEnabled && tunAuthStatus == .authorized
-        let homeDir = settings.tunEnabled ? storage.tunCoreHomeDirectory : storage.coreHomeDirectory
+        resetAdBlockSessionMetrics()
 
         let result = await coreManager.start(
             homeDir: homeDir,
@@ -1032,6 +1063,221 @@ public final class PomeloAppState {
         mutate(&settings)
         persistSettings()
         await restartIfConnected()
+    }
+
+    // MARK: - AdBlock
+
+    public var adBlockRuleProvider: RuleProviderItem? {
+        ruleProviders.first { $0.name == "pomelo_adblock" }
+    }
+
+    private var activeCoreHomeDirectory: URL {
+        settings.tunEnabled ? storage.tunCoreHomeDirectory : storage.coreHomeDirectory
+    }
+
+    public static func isAdBlockConnection(_ item: ConnectionItem) -> Bool {
+        let hasReject = item.chains.contains { chain in
+            let upper = chain.uppercased()
+            return upper == "REJECT" || upper == "REJECT-DROP"
+        }
+        guard hasReject else { return false }
+        return item.rulePayload.lowercased().contains("pomelo_adblock")
+            || item.rule.lowercased().contains("pomelo_adblock")
+    }
+
+    public func isDomainAllowlisted(_ raw: String) -> Bool {
+        guard let host = AdBlockConfig.normalizeDomain(raw) else { return false }
+        let allowed = AdBlockConfig.normalizeAllowlist(settings.adBlock.allowlist)
+        return allowed.contains { entry in
+            host == entry || host.hasSuffix(".\(entry)")
+        }
+    }
+
+    private func recordAdBlockTelemetry(from snap: ConnectionSnapshot) {
+        for item in snap.connections where Self.isAdBlockConnection(item) {
+            if seenAdBlockConnectionIDs.insert(item.id).inserted {
+                adBlockBlockedCount = seenAdBlockConnectionIDs.count
+            }
+            if let host = AdBlockConfig.normalizeDomain(item.metadata.host) {
+                if recentBlockedDomains.first != host {
+                    recentBlockedDomains.removeAll { $0 == host }
+                    recentBlockedDomains.insert(host, at: 0)
+                    if recentBlockedDomains.count > 30 {
+                        recentBlockedDomains.removeLast(recentBlockedDomains.count - 30)
+                    }
+                }
+            }
+        }
+    }
+
+    private func resetAdBlockSessionMetrics() {
+        seenAdBlockConnectionIDs.removeAll()
+        adBlockBlockedCount = 0
+        recentBlockedDomains.removeAll()
+    }
+
+    private func ensureAdBlockCache(preset: AdBlockPreset, forceRefresh: Bool) async throws {
+        _ = try await adBlockRuleService.ensureRuleSet(
+            homeDir: storage.coreHomeDirectory,
+            preset: preset,
+            forceRefresh: forceRefresh
+        )
+        if settings.tunEnabled {
+            _ = try AdBlockRuleService.copyCachedRuleSet(
+                from: storage.coreHomeDirectory,
+                to: storage.tunCoreHomeDirectory,
+                preset: preset
+            )
+        }
+    }
+
+    private func applyCoreConfigChange() async {
+        guard vpnState.isConnected else { return }
+        guard let profile = activeProfile,
+              let apiClient,
+              let controllerAddr = vpnState.controllerAddress,
+              let secret = vpnState.controllerSecret else {
+            await restartIfConnected()
+            return
+        }
+
+        let homeDir = activeCoreHomeDirectory
+        var adBlockOpts: CoreAdBlockOptions? = nil
+        if settings.adBlock.enabled,
+           AdBlockRuleService.hasValidCache(homeDir: homeDir, preset: settings.adBlock.preset) {
+            adBlockOpts = CoreAdBlockOptions(config: settings.adBlock)
+        }
+
+        var runtimeOpts = CoreRuntimeOptions(
+            controllerAddress: controllerAddr,
+            controllerSecret: secret,
+            settings: settings
+        )
+        runtimeOpts.adBlock = adBlockOpts
+
+        do {
+            try await coreManager.buildRuntimeYAML(
+                inputURL: URL(fileURLWithPath: profile.filePath),
+                outputURL: storage.runtimeYamlURL,
+                options: runtimeOpts,
+                isEn: strings.isEn
+            )
+            try await apiClient.reloadConfig(path: storage.runtimeYamlURL.path, force: true)
+            await refreshProxiesFromCore()
+            await refreshRulesAndProviders()
+        } catch {
+            await restartIfConnected()
+        }
+    }
+
+    public func setAdBlockEnabled(_ enabled: Bool) async {
+        if enabled {
+            guard !isSyncingAdBlock else { return }
+            isSyncingAdBlock = true
+            adBlockError = nil
+            defer { isSyncingAdBlock = false }
+
+            do {
+                try await ensureAdBlockCache(preset: settings.adBlock.preset, forceRefresh: false)
+                settings.adBlock.enabled = true
+                persistSettings()
+                await applyCoreConfigChange()
+                showToast(strings.adBlockEnabledToast)
+            } catch {
+                settings.adBlock.enabled = false
+                adBlockError = error.localizedDescription
+                showToast(error.localizedDescription, isError: true)
+            }
+        } else {
+            adBlockError = nil
+            settings.adBlock.enabled = false
+            persistSettings()
+            await applyCoreConfigChange()
+            showToast(strings.adBlockDisabledToast)
+        }
+    }
+
+    public func setAdBlockPreset(_ preset: AdBlockPreset) async {
+        guard settings.adBlock.preset != preset else { return }
+        if settings.adBlock.enabled {
+            guard !isSyncingAdBlock else { return }
+            isSyncingAdBlock = true
+            adBlockError = nil
+            defer { isSyncingAdBlock = false }
+
+            do {
+                try await ensureAdBlockCache(preset: preset, forceRefresh: false)
+                settings.adBlock.preset = preset
+                persistSettings()
+                await applyCoreConfigChange()
+                showToast(strings.adBlockPresetUpdatedToast)
+            } catch {
+                adBlockError = error.localizedDescription
+                showToast(error.localizedDescription, isError: true)
+            }
+        } else {
+            settings.adBlock.preset = preset
+            persistSettings()
+        }
+    }
+
+    @discardableResult
+    public func addAdBlockAllowlistDomain(_ raw: String) async -> Bool {
+        guard let normalized = AdBlockConfig.normalizeDomain(raw) else {
+            return false
+        }
+        var current = AdBlockConfig.normalizeAllowlist(settings.adBlock.allowlist)
+        guard !current.contains(normalized) else {
+            return false
+        }
+        current.append(normalized)
+        settings.adBlock.allowlist = current
+        persistSettings()
+        if vpnState.isConnected && settings.adBlock.enabled {
+            await applyCoreConfigChange()
+        }
+        showToast(strings.adBlockAllowlistAddedToast(normalized))
+        return true
+    }
+
+    public func removeAdBlockAllowlistDomain(_ domain: String) async {
+        let normalized = AdBlockConfig.normalizeDomain(domain) ?? domain.lowercased()
+        let before = settings.adBlock.allowlist.count
+        settings.adBlock.allowlist.removeAll {
+            (AdBlockConfig.normalizeDomain($0) ?? $0.lowercased()) == normalized
+        }
+        guard settings.adBlock.allowlist.count != before else { return }
+        persistSettings()
+        if vpnState.isConnected && settings.adBlock.enabled {
+            await applyCoreConfigChange()
+        }
+    }
+
+    public func refreshAdBlockRuleSet() async {
+        guard !isSyncingAdBlock else { return }
+        isSyncingAdBlock = true
+        adBlockError = nil
+        defer { isSyncingAdBlock = false }
+
+        do {
+            try await ensureAdBlockCache(preset: settings.adBlock.preset, forceRefresh: true)
+            if vpnState.isConnected && settings.adBlock.enabled {
+                if let apiClient {
+                    do {
+                        try await apiClient.updateRuleProvider(name: "pomelo_adblock")
+                        await refreshRulesAndProviders()
+                    } catch {
+                        await applyCoreConfigChange()
+                    }
+                } else {
+                    await applyCoreConfigChange()
+                }
+            }
+            showToast(strings.adBlockRulesUpdatedToast)
+        } catch {
+            adBlockError = error.localizedDescription
+            showToast(error.localizedDescription, isError: true)
+        }
     }
 
     private static func currentSystemColorScheme() -> ColorScheme {

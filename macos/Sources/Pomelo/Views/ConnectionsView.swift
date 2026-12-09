@@ -34,6 +34,13 @@ public struct ConnectionsView: View {
                             if snap.memory > 0 {
                                 metricPill(label: s.coreMemory, value: PomeloFormatters.formatBytes(snap.memory), color: palette.accentPurple)
                             }
+                            if appState.adBlockBlockedCount > 0 || appState.settings.adBlock.enabled {
+                                metricPill(
+                                    label: s.adBlockBlockedMetric,
+                                    value: "\(appState.adBlockBlockedCount)",
+                                    color: palette.accentCoral
+                                )
+                            }
                             Spacer()
                             Button(role: .destructive) {
                                 Task { await appState.closeAllConnections() }
@@ -83,8 +90,15 @@ public struct ConnectionsView: View {
                 } else {
                     LazyVStack(spacing: 8) {
                         ForEach(filtered) { item in
+                            let canAllowAdBlock = PomeloAppState.isAdBlockConnection(item)
+                                && !item.metadata.host.isEmpty
+                                && !appState.isDomainAllowlisted(item.metadata.host)
                             ConnectionRowCard(
                                 item: item,
+                                allowLabel: s.adBlockAllowAction,
+                                onAllow: canAllowAdBlock ? {
+                                    Task { _ = await appState.addAdBlockAllowlistDomain(item.metadata.host) }
+                                } : nil,
                                 onClose: {
                                     Task { await appState.closeConnection(id: item.id) }
                                 }
@@ -138,6 +152,8 @@ public struct ConnectionsView: View {
 private struct ConnectionRowCard: View {
     @Environment(\.pomeloPalette) private var palette
     let item: ConnectionItem
+    let allowLabel: String
+    let onAllow: (() -> Void)?
     let onClose: () -> Void
 
     var body: some View {
@@ -182,6 +198,18 @@ private struct ConnectionRowCard: View {
                     Text("↑ \(PomeloFormatters.formatBytes(item.upload))")
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(palette.accentBlue)
+                }
+
+                if let onAllow {
+                    Button(action: onAllow) {
+                        Text(allowLabel)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(palette.accentMintDark)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(palette.accentMintBg))
+                    }
+                    .buttonStyle(.plain)
                 }
 
                 Button(action: onClose) {

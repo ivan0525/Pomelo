@@ -2,6 +2,44 @@ import Darwin
 import Foundation
 import Security
 
+public struct CoreAdBlockOptions: Codable, Sendable, Equatable {
+    public let enabled: Bool
+    public let preset: String
+    public let allowlist: [String]
+    public let rejectAction: String
+    public let ruleSetUrl: String
+    public let ruleSetPath: String
+
+    public init(
+        enabled: Bool,
+        preset: String,
+        allowlist: [String],
+        rejectAction: String,
+        ruleSetUrl: String,
+        ruleSetPath: String
+    ) {
+        self.enabled = enabled
+        self.preset = preset
+        self.allowlist = allowlist
+        self.rejectAction = rejectAction
+        self.ruleSetUrl = ruleSetUrl
+        self.ruleSetPath = ruleSetPath
+    }
+
+    public init(
+        config: AdBlockConfig,
+        ruleSetUrl: String? = nil,
+        ruleSetPath: String? = nil
+    ) {
+        self.enabled = config.enabled
+        self.preset = config.preset.rawValue
+        self.allowlist = AdBlockConfig.normalizeAllowlist(config.allowlist)
+        self.rejectAction = config.rejectAction.rawValue
+        self.ruleSetUrl = ruleSetUrl ?? config.preset.primaryURL
+        self.ruleSetPath = ruleSetPath ?? config.preset.relativePath
+    }
+}
+
 public enum CoreProcessError: LocalizedError, Sendable {
     case binaryNotFound
     case commandFailed(String)

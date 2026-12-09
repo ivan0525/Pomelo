@@ -326,12 +326,14 @@ public struct CoreRuntimeOptions: Codable, Sendable, Equatable {
     public let bypassLan: Bool
     public let bypassCn: Bool
     public let lowMemoryMode: Bool
+    public var adBlock: CoreAdBlockOptions?
 
     public init(
         controllerAddress: String,
         controllerSecret: String,
         settings: AppSettings,
-        lowMemoryMode: Bool = false
+        lowMemoryMode: Bool = false,
+        adBlock: CoreAdBlockOptions? = nil
     ) {
         self.controllerAddress = controllerAddress
         self.controllerSecret = controllerSecret
@@ -347,5 +349,6 @@ public struct CoreRuntimeOptions: Codable, Sendable, Equatable {
         self.bypassLan = settings.bypassLan
         self.bypassCn = settings.bypassCn
         self.lowMemoryMode = lowMemoryMode
+        self.adBlock = adBlock ?? (settings.adBlock.enabled ? CoreAdBlockOptions(config: settings.adBlock) : nil)
     }
 }
