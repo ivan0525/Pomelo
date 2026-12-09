@@ -30,18 +30,19 @@ if [[ -z "${ANDROID_NDK_HOME:-}" ]] && [[ -n "${ANDROID_HOME:-}" ]] && [[ -d "${
 fi
 
 MIHOMO_VERSION="${MIHOMO_VERSION:-v1.19.34}"
-ANDROID_TARGETS="${ANDROID_TARGETS:-android/arm64,android/arm,android/amd64}"
+ANDROID_TARGETS="${ANDROID_TARGETS:-android/arm64,android/amd64}"
 BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 export CGO_LDFLAGS="${CGO_LDFLAGS:+$CGO_LDFLAGS }-Wl,-z,max-page-size=16384"
-LDFLAGS="-s -w -X github.com/metacubex/mihomo/constant.Version=${MIHOMO_VERSION} -X github.com/metacubex/mihomo/constant.BuildTime=${BUILD_TIME} -extldflags=-Wl,-z,max-page-size=16384"
+LDFLAGS="-s -w -buildid= -X github.com/metacubex/mihomo/constant.Version=${MIHOMO_VERSION} -X github.com/metacubex/mihomo/constant.BuildTime=${BUILD_TIME} -extldflags=-Wl,-z,max-page-size=16384"
 
 echo "Building MihomoCore Android AAR (${MIHOMO_VERSION}, targets=${ANDROID_TARGETS})..."
 cd "${CORE_DIR}"
 gomobile bind \
   -v \
+  -trimpath \
   -target="${ANDROID_TARGETS}" \
   -androidapi=24 \
-  -tags="with_gvisor,cmfa" \
+  -tags="with_gvisor,cmfa,no_tailscale,no_zerotier,no_easytier" \
   -javapkg="com.pomelo.core" \
   -ldflags="${LDFLAGS}" \
   -o "${OUT_DIR}/mihomo-core.aar" \

@@ -101,7 +101,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: android/app/libs/mihomo-core.aar
-          key: mihomo-aar-${{ runner.os }}-arm64-amd64-ndk28-16kb-${{ hashFiles('core/**') }}
+          key: mihomo-aar-${{ runner.os }}-arm64-amd64-ndk28-16kb-trimmed-${{ hashFiles('core/**') }}
 
       - name: Build mihomo-core.aar
         if: steps.cache-aar.outputs.cache-hit != 'true'
@@ -163,6 +163,8 @@ jobs:
 
           VERSION_TAG="${{ steps.meta.outputs.version_tag }}"
           flutter --no-version-check build apk --release --split-per-abi \
+            --target-platform android-arm64,android-x64 \
+            --obfuscate --split-debug-info=build/app/outputs/symbols/apk \
             --dart-define=DIST_CHANNEL=direct \
             --dart-define=GITHUB_REPO=${{ github.repository }}
 
@@ -206,8 +208,8 @@ jobs:
 
           for abi in arm64-v8a x86_64; do
             APK_FILE="dist/Pomelo-${VERSION_TAG}-${abi}.apk"
-            echo "Checking ZIP 16 KB alignment: ${APK_FILE}"
-            "${ZIPALIGN}" -c -P 16 4 "${APK_FILE}"
+            echo "Checking ZIP alignment: ${APK_FILE}"
+            "${ZIPALIGN}" -c 4 "${APK_FILE}"
 
             ABI_DIR="${VERIFY_TMP}/${abi}"
             mkdir -p "${ABI_DIR}"
@@ -237,6 +239,8 @@ jobs:
 
           VERSION_TAG="${{ steps.meta.outputs.version_tag }}"
           flutter --no-version-check build appbundle --release \
+            --target-platform android-arm64,android-x64 \
+            --obfuscate --split-debug-info=build/app/outputs/symbols/aab \
             --dart-define=DIST_CHANNEL=play
 
           mkdir -p dist-play

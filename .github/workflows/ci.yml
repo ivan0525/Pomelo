@@ -32,7 +32,7 @@ jobs:
 
       - name: Run Go core tests
         working-directory: core
-        run: go test -v -tags "with_gvisor,cmfa" ./...
+        run: go test -v -tags "with_gvisor,cmfa,no_tailscale,no_zerotier,no_easytier" ./...
 
   go-core-windows:
     name: Go Windows Core Tests & Build
@@ -95,7 +95,7 @@ jobs:
 
       - name: Run Go macOS CLI tests
         working-directory: core
-        run: go test -v -tags "with_gvisor" ./cmd/pomelo-core
+        run: go test -v -tags "with_gvisor,no_tailscale,no_zerotier,no_easytier" ./cmd/pomelo-core
 
       - name: Build macOS core
         run: ./core/scripts/build_macos.sh

@@ -23,6 +23,19 @@ val hasReleaseSigning = if (keystorePropertiesFile.exists()) {
     false
 }
 
+val requestedTasks = gradle.startParameter.taskNames.map { it.lowercase() }
+val isBundleTask = requestedTasks.any { it.contains("bundle") }
+val isReleaseApkTask = requestedTasks.any {
+    it.contains("assemble") && (it.contains("release") || it.contains("profile"))
+}
+val compressNativeLibs = when (
+    (project.findProperty("pomelo.compressNativeLibs") as? String)?.trim()?.lowercase()
+) {
+    "true" -> true
+    "false" -> false
+    else -> !isBundleTask && isReleaseApkTask
+}
+
 android {
     namespace = "com.pomelo.pomelo"
     compileSdk = flutter.compileSdkVersion
@@ -73,11 +86,17 @@ android {
         }
     }
 
+    androidResources {
+        localeFilters += listOf("zh", "zh-rCN", "en")
+    }
+
     packaging {
         jniLibs {
-            // Let Android mmap uncompressed .so libs directly from base.apk (saves ~35MB extracted disk space on device)
-            // while Play Store AAB delivery still compresses downloads over the network.
-            useLegacyPackaging = false
+            // Direct release APKs compress .so files to cut download size by ~60 MB
+            // (all .so ELF PT_LOAD segments remain 16 KB aligned for Android 15+).
+            // Play Store AAB builds keep uncompressed .so files so Play handles transfer compression
+            // while devices can mmap directly from base.apk.
+            useLegacyPackaging = compressNativeLibs
             // Keep Play App Bundle cleanly 64-bit (arm64-v8a + x86_64) matching mihomo-core.aar
             excludes += listOf("lib/armeabi-v7a/**", "lib/x86/**")
         }
