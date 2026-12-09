@@ -567,65 +567,148 @@ class ConfigGenerator {
       }
     }
 
-    // 6. Optional LAN & Mainland China bypass rules
-    if (options.settings.bypassLan) {
+    // 6. Optional LAN & Mainland China bypass rules + AdBlock rules & rule-providers
+    final adBlock = options.settings.adBlock;
+    String? adBlockRule;
+    if (adBlock.enabled) {
+      final preset = adBlock.preset;
+      final normalizedAllowlist = AdBlockConfig.normalizeAllowlist(
+        adBlock.allowlist,
+      ).map((d) => '+.$d').toList();
+
+      final adBlockProvider = wrapAsYamlNode({
+        'type': 'http',
+        'behavior': 'domain',
+        'format': 'mrs',
+        'url': wrapAsYamlNode(
+          preset.primaryUrl,
+          scalarStyle: ScalarStyle.SINGLE_QUOTED,
+        ),
+        'path': wrapAsYamlNode(
+          preset.relativePath,
+          scalarStyle: ScalarStyle.SINGLE_QUOTED,
+        ),
+        'interval': 86400,
+      }, collectionStyle: CollectionStyle.BLOCK);
+
+      final allowProvider = normalizedAllowlist.isNotEmpty
+          ? wrapAsYamlNode({
+              'type': 'inline',
+              'behavior': 'domain',
+              'payload': wrapAsYamlNode(
+                normalizedAllowlist
+                    .map(
+                      (d) => wrapAsYamlNode(
+                        d,
+                        scalarStyle: ScalarStyle.SINGLE_QUOTED,
+                      ),
+                    )
+                    .toList(),
+                collectionStyle: CollectionStyle.BLOCK,
+              ),
+            }, collectionStyle: CollectionStyle.BLOCK)
+          : null;
+
+      final existingProviders = parsed['rule-providers'];
+      if (existingProviders is YamlMap && existingProviders.isNotEmpty) {
+        editor.update(['rule-providers', 'pomelo_adblock'], adBlockProvider);
+        if (allowProvider != null) {
+          editor.update(
+            ['rule-providers', 'pomelo_adblock_allow'],
+            allowProvider,
+          );
+        } else if (existingProviders.containsKey('pomelo_adblock_allow')) {
+          editor.remove(['rule-providers', 'pomelo_adblock_allow']);
+        }
+      } else {
+        editor.update(
+          ['rule-providers'],
+          wrapAsYamlNode({
+            'pomelo_adblock': adBlockProvider,
+            'pomelo_adblock_allow': ?allowProvider,
+          }, collectionStyle: CollectionStyle.BLOCK),
+        );
+      }
+
+      final target = adBlock.rejectAction.mihomoTarget;
+      adBlockRule = normalizedAllowlist.isNotEmpty
+          ? 'AND,((RULE-SET,pomelo_adblock),(NOT,((RULE-SET,pomelo_adblock_allow)))),$target'
+          : 'RULE-SET,pomelo_adblock,$target';
+    }
+
+    if (options.settings.bypassLan || adBlockRule != null) {
       final existingRules = parsed['rules'];
-      if (existingRules is YamlList) {
-        final updatedRules = existingRules.map((r) => r.toString()).toList();
+      if (existingRules is YamlList || adBlockRule != null) {
+        final updatedRules = existingRules is YamlList
+            ? existingRules.map((r) => r.toString()).toList()
+            : <String>[];
         var modified = false;
 
-        final hasLanRule = updatedRules.any((r) {
-          final upper = r.toUpperCase();
-          return upper.contains('GEOIP,LAN') ||
-              upper.contains('IP-CIDR,192.168.0.0/16');
-        });
-        if (!hasLanRule) {
-          updatedRules.insertAll(0, const [
-            'IP-CIDR,127.0.0.0/8,DIRECT,no-resolve',
-            'IP-CIDR,10.0.0.0/8,DIRECT,no-resolve',
-            'IP-CIDR,172.16.0.0/12,DIRECT,no-resolve',
-            'IP-CIDR,192.168.0.0/16,DIRECT,no-resolve',
-          ]);
-          modified = true;
-        }
-
-        final hasCnRule = updatedRules.any((r) {
-          final upper = r.toUpperCase();
-          return upper.contains('GEOIP,CN') ||
-              upper.contains('GEOSITE,CN') ||
-              (upper.contains('RULE-SET') &&
-                  (upper.contains('CN') ||
-                      upper.contains('CHINA') ||
-                      upper.contains('DIRECT')));
-        });
-        if (!hasCnRule) {
-          var insertIndex = updatedRules.indexWhere(
-            (r) => r.trim().toUpperCase().startsWith('MATCH,'),
-          );
-          String? matchTarget;
-          if (insertIndex >= 0) {
-            final matchLine = updatedRules[insertIndex].trim();
-            final commaIdx = matchLine.indexOf(',');
-            if (commaIdx >= 0 && commaIdx + 1 < matchLine.length) {
-              matchTarget = matchLine.substring(commaIdx + 1).trim();
-            }
-          } else {
-            insertIndex = updatedRules.length;
+        if (options.settings.bypassLan) {
+          final hasLanRule = updatedRules.any((r) {
+            final upper = r.toUpperCase();
+            return upper.contains('GEOIP,LAN') ||
+                upper.contains('IP-CIDR,192.168.0.0/16');
+          });
+          if (!hasLanRule) {
+            updatedRules.insertAll(0, const [
+              'IP-CIDR,127.0.0.0/8,DIRECT,no-resolve',
+              'IP-CIDR,10.0.0.0/8,DIRECT,no-resolve',
+              'IP-CIDR,172.16.0.0/12,DIRECT,no-resolve',
+              'IP-CIDR,192.168.0.0/16,DIRECT,no-resolve',
+            ]);
+            modified = true;
           }
 
-          final cnRules = !options.lowMemoryMode
-              ? <String>[
-                  'DOMAIN-SUFFIX,cn,DIRECT',
-                  'GEOSITE,cn,DIRECT',
-                  if (matchTarget != null &&
-                      matchTarget.isNotEmpty &&
-                      matchTarget.toUpperCase() != 'DIRECT' &&
-                      matchTarget.toUpperCase() != 'REJECT')
-                    'GEOSITE,geolocation-!cn,$matchTarget',
-                  'GEOIP,CN,DIRECT',
-                ]
-              : _mainlandDirectRules;
-          updatedRules.insertAll(insertIndex, cnRules);
+          final hasCnRule = updatedRules.any((r) {
+            final upper = r.toUpperCase();
+            return upper.contains('GEOIP,CN') ||
+                upper.contains('GEOSITE,CN') ||
+                (upper.contains('RULE-SET') &&
+                    (upper.contains('CN') ||
+                        upper.contains('CHINA') ||
+                        upper.contains('DIRECT')));
+          });
+          if (!hasCnRule) {
+            var insertIndex = updatedRules.indexWhere(
+              (r) => r.trim().toUpperCase().startsWith('MATCH,'),
+            );
+            String? matchTarget;
+            if (insertIndex >= 0) {
+              final matchLine = updatedRules[insertIndex].trim();
+              final commaIdx = matchLine.indexOf(',');
+              if (commaIdx >= 0 && commaIdx + 1 < matchLine.length) {
+                matchTarget = matchLine.substring(commaIdx + 1).trim();
+              }
+            } else {
+              insertIndex = updatedRules.length;
+            }
+
+            final cnRules = !options.lowMemoryMode
+                ? <String>[
+                    'DOMAIN-SUFFIX,cn,DIRECT',
+                    'GEOSITE,cn,DIRECT',
+                    if (matchTarget != null &&
+                        matchTarget.isNotEmpty &&
+                        matchTarget.toUpperCase() != 'DIRECT' &&
+                        matchTarget.toUpperCase() != 'REJECT')
+                      'GEOSITE,geolocation-!cn,$matchTarget',
+                    'GEOIP,CN,DIRECT',
+                  ]
+                : _mainlandDirectRules;
+            updatedRules.insertAll(insertIndex, cnRules);
+            modified = true;
+          }
+        }
+
+        if (adBlockRule != null) {
+          updatedRules.removeWhere(_isPomeloAdBlockRule);
+          var adInsertIndex = 0;
+          while (adInsertIndex < updatedRules.length &&
+              _isLeadingLanDirectRule(updatedRules[adInsertIndex])) {
+            adInsertIndex++;
+          }
+          updatedRules.insert(adInsertIndex, adBlockRule);
           modified = true;
         }
 
@@ -650,6 +733,27 @@ class ConfigGenerator {
     }
 
     return editor.toString();
+  }
+
+  static const Set<String> _privateLanCidrs = {
+    '127.0.0.0/8',
+    '10.0.0.0/8',
+    '172.16.0.0/12',
+    '192.168.0.0/16',
+  };
+
+  static bool _isLeadingLanDirectRule(String rule) {
+    final parts = rule.split(',');
+    if (parts.length < 3) return false;
+    return parts[0].trim().toUpperCase() == 'IP-CIDR' &&
+        parts[2].trim().toUpperCase() == 'DIRECT' &&
+        _privateLanCidrs.contains(parts[1].trim());
+  }
+
+  static bool _isPomeloAdBlockRule(String rule) {
+    final lower = rule.trim().toLowerCase();
+    return lower.startsWith('rule-set,pomelo_adblock,') ||
+        lower.contains('(rule-set,pomelo_adblock)');
   }
 
   /// Offloads preview parsing to a background isolate when [rawYaml] is large.

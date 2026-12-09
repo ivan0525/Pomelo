@@ -248,6 +248,51 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
                   ],
                 ),
               ),
+              if (runtime.isConnected && settings.adBlock.enabled)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: GestureDetector(
+                    onTap: () =>
+                        ref.read(activeTabProvider.notifier).state = 3,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.accentMintBg,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: c.accentMint.withValues(alpha: 0.28),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.shield_rounded,
+                            size: 14,
+                            color: c.accentMintDark,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            s.adBlockDashboardPill(
+                              runtime.adBlockBlockedCount,
+                            ),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                              color: c.accentMintDark,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               if (runtime.vpnStatus == VpnStatus.error &&
                   runtime.errorMessage != null &&
                   runtime.errorMessage!.isNotEmpty)

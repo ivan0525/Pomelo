@@ -351,6 +351,67 @@ class AppStrings {
       ? 'Manually sync latest GeoIP & GeoSite databases'
       : '手动同步最新 GeoIP / GeoSite 数据库';
 
+  // AdBlock
+  String get adBlockTitle => isEn ? 'AdBlock' : '去广告拦截';
+  String get adBlockSubtitleOff => isEn
+      ? 'Block ad & tracker domains via Mihomo .mrs ruleset'
+      : '基于 Mihomo .mrs 规则集拦截广告与追踪域名';
+  String adBlockSubtitleOn(String presetLabel, int allowCount) {
+    if (allowCount > 0) {
+      return isEn
+          ? '$presetLabel · $allowCount allowed'
+          : '$presetLabel · $allowCount 个白名单域名';
+    }
+    return isEn ? '$presetLabel preset active' : '$presetLabel模式生效中';
+  }
+
+  String get adBlockPresetTitle => isEn ? 'Filter Preset' : '拦截强度';
+  String get adBlockPresetBalanced => isEn ? 'Balanced' : '均衡';
+  String get adBlockPresetStrict => isEn ? 'Strict' : '严格';
+  String adBlockPresetLabel(AdBlockPreset preset) => switch (preset) {
+        AdBlockPreset.balanced => adBlockPresetBalanced,
+        AdBlockPreset.strict => adBlockPresetStrict,
+      };
+  String get adBlockAllowlistTitle => isEn ? 'Allowlist' : '放行白名单';
+  String adBlockAllowlistSubtitle(int count) => count == 0
+      ? (isEn ? 'Bypass AdBlock for trusted domains' : '为信任的域名放行广告拦截')
+      : (isEn ? '$count domains allowed' : '已放行 $count 个域名');
+  String get adBlockAllowlistSheetTitle =>
+      isEn ? 'AdBlock Allowlist' : '广告拦截白名单';
+  String get adBlockDomainHint =>
+      isEn ? 'Enter domain (e.g. example.com)' : '输入域名（如 example.com）';
+  String get adBlockAddBtn => isEn ? 'Add' : '添加';
+  String get adBlockAllowBtn => isEn ? 'Allow' : '放行';
+  String get adBlockAllowedSection => isEn ? 'Allowed Domains' : '已放行域名';
+  String get adBlockAllowlistEmpty =>
+      isEn ? 'No domains in allowlist yet' : '暂无放行域名';
+  String get adBlockRecentBlockedSection =>
+      isEn ? 'Recently Blocked' : '最近拦截';
+  String get adBlockRecentBlockedEmpty => isEn
+      ? 'Blocked ad domains will appear here while connected'
+      : '连接后最近拦截的广告域名将显示在此处';
+  String adBlockDashboardPill(int count) =>
+      isEn ? 'AdBlock · $count blocked' : '去广告 · 已拦截 $count';
+  String adBlockToggled(bool on) => isEn
+      ? 'AdBlock ${on ? "enabled" : "disabled"}'
+      : '去广告拦截${on ? "已开启" : "已关闭"}';
+  String adBlockPresetSwitched(String presetLabel) => isEn
+      ? 'AdBlock preset switched to $presetLabel'
+      : '拦截强度已切换为$presetLabel';
+  String adBlockDownloadFailed(Object e) =>
+      isEn ? 'Failed to download AdBlock ruleset: $e' : '下载去广告规则集失败：$e';
+  String get adBlockInvalidDomain =>
+      isEn ? 'Please enter a valid domain name' : '请输入有效的域名';
+  String adBlockDomainAllowed(String domain) =>
+      isEn ? 'Allowed $domain' : '已放行 $domain';
+  String adBlockDomainAlreadyAllowed(String domain) =>
+      isEn ? '$domain is already allowed' : '$domain 已在白名单中';
+  String adBlockDomainRemoved(String domain) =>
+      isEn ? 'Removed $domain from allowlist' : '已从白名单移除 $domain';
+  String adBlockConnectFallbackLog(Object e) => isEn
+      ? 'AdBlock ruleset unavailable offline, continuing without AdBlock: $e'
+      : '离线状态下无法下载去广告规则集，本次连接将临时关闭去广告：$e';
+
   String get themeRowTitle => isEn ? 'Theme' : '界面主题外观';
   String get themeRowSubtitle => isEn
       ? 'Warm cream light default with eye-care dark mode'

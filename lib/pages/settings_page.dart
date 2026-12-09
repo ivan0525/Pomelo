@@ -88,6 +88,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
   Widget build(BuildContext context) {
     final c = context.pomelo;
     final settings = ref.watch(settingsProvider);
+    final isAdBlockBusy = ref.watch(
+      pomeloControllerProvider.select((r) => r.isAdBlockBusy),
+    );
     final s = AppStrings.of(context, settings.locale);
     final settingsNotifier = ref.read(settingsProvider.notifier);
 
@@ -272,6 +275,94 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
               trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
               onTap: () => _openRulesAndProvidersSheet(context),
             ),
+            _SettingsRow(
+              title: s.adBlockTitle,
+              subtitle: settings.adBlock.enabled
+                  ? s.adBlockSubtitleOn(
+                      s.adBlockPresetLabel(settings.adBlock.preset),
+                      settings.adBlock.allowlist.length,
+                    )
+                  : s.adBlockSubtitleOff,
+              trailing: isAdBlockBusy
+                  ? SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: c.accentYellow,
+                      ),
+                    )
+                  : PomeloSwitch(
+                      value: settings.adBlock.enabled,
+                      onChanged: (v) async {
+                        final msg = await ref
+                            .read(pomeloControllerProvider.notifier)
+                            .toggleAdBlock(v);
+                        if (context.mounted) PomeloToast.show(context, msg);
+                      },
+                    ),
+            ),
+            if (settings.adBlock.enabled) ...[
+              _SettingsRow(
+                title: s.adBlockPresetTitle,
+                trailing: Container(
+                  padding: const EdgeInsets.all(2.5),
+                  decoration: BoxDecoration(
+                    color: c.bgCardSoft,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: c.borderSubtle),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final preset in AdBlockPreset.values)
+                        GestureDetector(
+                          onTap: isAdBlockBusy
+                              ? null
+                              : () async {
+                                  final msg = await ref
+                                      .read(pomeloControllerProvider.notifier)
+                                      .changeAdBlockPreset(preset);
+                                  if (context.mounted) {
+                                    PomeloToast.show(context, msg);
+                                  }
+                                },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: settings.adBlock.preset == preset
+                                  ? c.bgCard
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(7.5),
+                            ),
+                            child: Text(
+                              s.adBlockPresetLabel(preset),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: settings.adBlock.preset == preset
+                                    ? c.textPrimary
+                                    : c.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              _SettingsRow(
+                title: s.adBlockAllowlistTitle,
+                subtitle: s.adBlockAllowlistSubtitle(
+                  settings.adBlock.allowlist.length,
+                ),
+                trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
+                onTap: () => _openAdBlockAllowlistSheet(context),
+              ),
+            ],
             _SettingsRow(
               title: s.advancedOverrides,
               trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
@@ -721,6 +812,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) => const _RulesAndProvidersSheet(),
+    );
+  }
+
+  void _openAdBlockAllowlistSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => const _AdBlockAllowlistSheet(),
     );
   }
 
@@ -1253,8 +1353,10 @@ class _ConnectionsAndLogsSheetState
     final c = context.pomelo;
     final connections = ref.watch(pomeloConnectionsProvider);
     final logs = ref.watch(pomeloLogsProvider);
-    final s = AppStrings.of(context, ref.watch(settingsProvider).locale);
+    final settings = ref.watch(settingsProvider);
+    final s = AppStrings.of(context, settings.locale);
     final controller = ref.read(pomeloControllerProvider.notifier);
+    final adBlockAllowlist = settings.adBlock.allowlist;
 
     final filteredConnections = _connQuery.isEmpty
         ? connections
@@ -1454,6 +1556,16 @@ class _ConnectionsAndLogsSheetState
                           separatorBuilder: (_, _) => const SizedBox(height: 8),
                           itemBuilder: (context, i) {
                             final conn = filteredConnections[i];
+                            final isAdBlocked =
+                                PomeloController.isAdBlockConnection(conn);
+                            final blockHost = isAdBlocked
+                                ? AdBlockConfig.normalizeDomain(
+                                    conn.metadata.host,
+                                  )
+                                : null;
+                            final canAllow =
+                                blockHost != null &&
+                                !adBlockAllowlist.contains(blockHost);
                             return Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 12,
@@ -1503,12 +1615,48 @@ class _ConnectionsAndLogsSheetState
                                           style: TextStyle(
                                             fontSize: 11,
                                             fontWeight: FontWeight.w600,
-                                            color: c.accentMintDark,
+                                            color: isAdBlocked
+                                                ? c.accentCoral
+                                                : c.accentMintDark,
                                           ),
                                         ),
                                       ],
                                     ),
                                   ),
+                                  if (canAllow) ...[
+                                    const SizedBox(width: 8),
+                                    GestureDetector(
+                                      onTap: () async {
+                                        final msg = await controller
+                                            .addAdBlockAllowlistDomain(
+                                              blockHost,
+                                            );
+                                        if (context.mounted) {
+                                          PomeloToast.show(context, msg);
+                                        }
+                                      },
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: c.accentMintBg,
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          s.adBlockAllowBtn,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: c.accentMintDark,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                   const SizedBox(width: 8),
                                   GestureDetector(
                                     onTap: () async {
@@ -2374,6 +2522,315 @@ class _AboutInfoRow extends StatelessWidget {
                 fontWeight: FontWeight.w600,
                 color: c.textPrimary,
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AdBlockAllowlistSheet extends ConsumerStatefulWidget {
+  const _AdBlockAllowlistSheet();
+
+  @override
+  ConsumerState<_AdBlockAllowlistSheet> createState() =>
+      _AdBlockAllowlistSheetState();
+}
+
+class _AdBlockAllowlistSheetState
+    extends ConsumerState<_AdBlockAllowlistSheet> {
+  final TextEditingController _domainCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _domainCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submitDomain() async {
+    final raw = _domainCtrl.text.trim();
+    final normalized = AdBlockConfig.normalizeDomain(raw);
+    final before = ref.read(settingsProvider).adBlock.allowlist;
+    final msg = await ref
+        .read(pomeloControllerProvider.notifier)
+        .addAdBlockAllowlistDomain(raw);
+    if (!mounted) return;
+    if (normalized != null && !before.contains(normalized)) {
+      _domainCtrl.clear();
+    }
+    PomeloToast.show(context, msg);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pomelo;
+    final settings = ref.watch(settingsProvider);
+    final recentBlocked = ref.watch(
+      pomeloControllerProvider.select((r) => r.recentBlockedDomains),
+    );
+    final s = AppStrings.of(context, settings.locale);
+    final allowlist = settings.adBlock.allowlist;
+    final filteredRecent = recentBlocked
+        .where((d) => !allowlist.contains(d))
+        .toList();
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    return Container(
+      height: MediaQuery.of(context).size.height * 0.78,
+      padding: EdgeInsets.fromLTRB(18, 12, 18, 24 + bottomInset),
+      decoration: BoxDecoration(
+        color: c.bgSheet,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+        border: Border(top: BorderSide(color: c.borderSubtle)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: Container(
+              width: 38,
+              height: 4,
+              margin: const EdgeInsets.only(bottom: 14),
+              decoration: BoxDecoration(
+                color: c.borderSubtle,
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                s.adBlockAllowlistSheetTitle,
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: c.textPrimary,
+                ),
+              ),
+              _CloseCircle(onTap: () => Navigator.pop(context)),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _domainCtrl,
+                  keyboardType: TextInputType.url,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _submitDomain(),
+                  style: TextStyle(fontSize: 13, color: c.textPrimary),
+                  decoration: InputDecoration(
+                    hintText: s.adBlockDomainHint,
+                    hintStyle: TextStyle(fontSize: 13, color: c.textMuted),
+                    filled: true,
+                    fillColor: c.bgCard,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 11,
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: c.borderSubtle),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: c.accentYellow, width: 1.5),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: c.accentYellow,
+                  foregroundColor: const Color(0xFF2D2A24),
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                onPressed: _submitDomain,
+                child: Text(
+                  s.adBlockAddBtn,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Expanded(
+            child: ListView(
+              children: [
+                Text(
+                  '${s.adBlockAllowedSection} (${allowlist.length})',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: c.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (allowlist.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 14,
+                    ),
+                    decoration: BoxDecoration(
+                      color: c.bgCard,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: c.borderSubtle),
+                    ),
+                    child: Text(
+                      s.adBlockAllowlistEmpty,
+                      style: TextStyle(fontSize: 12.5, color: c.textMuted),
+                    ),
+                  )
+                else
+                  _SettingsCardGroup(
+                    children: [
+                      for (final domain in allowlist)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  domain,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: c.textPrimary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              GestureDetector(
+                                onTap: () async {
+                                  final msg = await ref
+                                      .read(pomeloControllerProvider.notifier)
+                                      .removeAdBlockAllowlistDomain(domain);
+                                  if (context.mounted) {
+                                    PomeloToast.show(context, msg);
+                                  }
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.all(5),
+                                  decoration: BoxDecoration(
+                                    color: c.accentCoralBg,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Icon(
+                                    Icons.close_rounded,
+                                    size: 14,
+                                    color: c.accentCoral,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                const SizedBox(height: 16),
+                Text(
+                  '${s.adBlockRecentBlockedSection} (${filteredRecent.length})',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: c.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (filteredRecent.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 14,
+                    ),
+                    decoration: BoxDecoration(
+                      color: c.bgCard,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: c.borderSubtle),
+                    ),
+                    child: Text(
+                      s.adBlockRecentBlockedEmpty,
+                      style: TextStyle(fontSize: 12.5, color: c.textMuted),
+                    ),
+                  )
+                else
+                  _SettingsCardGroup(
+                    children: [
+                      for (final domain in filteredRecent)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  domain,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                    color: c.textPrimary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              GestureDetector(
+                                onTap: () async {
+                                  final msg = await ref
+                                      .read(pomeloControllerProvider.notifier)
+                                      .addAdBlockAllowlistDomain(domain);
+                                  if (context.mounted) {
+                                    PomeloToast.show(context, msg);
+                                  }
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: c.accentMintBg,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    s.adBlockAllowBtn,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: c.accentMintDark,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+              ],
             ),
           ),
         ],

@@ -16,6 +16,7 @@ import '../core/models/vpn_models.dart';
 import '../core/platform/desktop_bridge.dart';
 import '../core/platform/vpn_bridge.dart';
 import '../core/platform/windows_vpn_bridge.dart';
+import '../core/services/adblock_rule_service.dart';
 import '../core/services/app_update_service.dart';
 import '../core/services/subscription_service.dart';
 import '../core/storage/pomelo_storage.dart';
@@ -52,6 +53,10 @@ final subscriptionServiceProvider = Provider<SubscriptionService>((ref) {
 
 final appUpdateServiceProvider = Provider<AppUpdateService>(
   (ref) => AppUpdateService(),
+);
+
+final adBlockRuleServiceProvider = Provider<AdBlockRuleService>(
+  (ref) => AdBlockRuleService(),
 );
 
 final availableWindowsUpdateProvider =
@@ -126,6 +131,38 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
       next.add(pkg);
     }
     return update(state.copyWith(perAppPackages: next));
+  }
+
+  Future<void> setAdBlock(AdBlockConfig config) =>
+      update(state.copyWith(adBlock: config));
+
+  Future<void> setAdBlockEnabled(bool enabled) =>
+      setAdBlock(state.adBlock.copyWith(enabled: enabled));
+
+  Future<void> setAdBlockPreset(AdBlockPreset preset) =>
+      setAdBlock(state.adBlock.copyWith(preset: preset));
+
+  Future<void> addAdBlockAllowlistDomain(String raw) {
+    final normalized = AdBlockConfig.normalizeDomain(raw);
+    if (normalized == null || state.adBlock.allowlist.contains(normalized)) {
+      return Future.value();
+    }
+    return setAdBlock(
+      state.adBlock.copyWith(
+        allowlist: [...state.adBlock.allowlist, normalized],
+      ),
+    );
+  }
+
+  Future<void> removeAdBlockAllowlistDomain(String domain) {
+    final normalized = AdBlockConfig.normalizeDomain(domain) ?? domain.trim().toLowerCase();
+    final next = state.adBlock.allowlist
+        .where((d) => d.toLowerCase() != normalized)
+        .toList();
+    if (next.length == state.adBlock.allowlist.length) {
+      return Future.value();
+    }
+    return setAdBlock(state.adBlock.copyWith(allowlist: next));
   }
 }
 
@@ -441,6 +478,9 @@ class PomeloRuntimeState {
     this.connections = const [],
     this.logs = const [],
     this.errorMessage,
+    this.adBlockBlockedCount = 0,
+    this.recentBlockedDomains = const [],
+    this.isAdBlockBusy = false,
   });
 
   final VpnStatus vpnStatus;
@@ -462,6 +502,9 @@ class PomeloRuntimeState {
   final List<ConnectionItem> connections;
   final List<LogEntry> logs;
   final String? errorMessage;
+  final int adBlockBlockedCount;
+  final List<String> recentBlockedDomains;
+  final bool isAdBlockBusy;
 
   bool get isConnected => vpnStatus == VpnStatus.connected;
   bool get isConnecting => vpnStatus == VpnStatus.connecting;
@@ -536,6 +579,9 @@ class PomeloRuntimeState {
     List<LogEntry>? logs,
     String? errorMessage,
     bool clearError = false,
+    int? adBlockBlockedCount,
+    List<String>? recentBlockedDomains,
+    bool? isAdBlockBusy,
   }) {
     return PomeloRuntimeState(
       vpnStatus: vpnStatus ?? this.vpnStatus,
@@ -561,6 +607,9 @@ class PomeloRuntimeState {
       connections: connections ?? this.connections,
       logs: logs ?? this.logs,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+      adBlockBlockedCount: adBlockBlockedCount ?? this.adBlockBlockedCount,
+      recentBlockedDomains: recentBlockedDomains ?? this.recentBlockedDomains,
+      isAdBlockBusy: isAdBlockBusy ?? this.isAdBlockBusy,
     );
   }
 }
@@ -613,6 +662,8 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
           _startLiveTrafficAndTimer();
           if (_inspectorListeners > 0) {
             _startInspectorStreams();
+          } else if (_shouldWatchConnections) {
+            _startConnectionsStream();
           }
         }
       } else if (current.status == VpnStatus.disconnected &&
@@ -625,6 +676,8 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
           elapsed: Duration.zero,
           downBytesPerSec: 0,
           upBytesPerSec: 0,
+          adBlockBlockedCount: 0,
+          recentBlockedDomains: const [],
         );
       }
     } catch (_) {
@@ -643,13 +696,73 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
   bool _isForegroundActive = true;
   int _inspectorListeners = 0;
   int _activeMixedPort = 7890;
+  String? _activeControllerAddress;
+  String? _activeControllerSecret;
+  final Set<String> _seenBlockedConnectionIds = {};
   final Map<String, ({int mtimeMs, int size, ParsedProxiesPreview preview})>
   _parsedPreviewCache = {};
 
+  static const int _maxRecentBlockedDomains = 30;
+
+  static bool isAdBlockConnection(ConnectionItem conn) {
+    final hasRejectChain = conn.chains.any((c) {
+      final upper = c.toUpperCase();
+      return upper == 'REJECT' || upper == 'REJECT-DROP';
+    });
+    if (!hasRejectChain) return false;
+    final rule = conn.rule.toLowerCase();
+    final payload = conn.rulePayload.toLowerCase();
+    return rule.contains('pomelo_adblock') ||
+        payload.contains('pomelo_adblock');
+  }
+
+  void recordConnectionsForAdBlock(List<ConnectionItem> connections) {
+    var addedCount = 0;
+    List<String>? nextRecent;
+    for (final conn in connections) {
+      if (!isAdBlockConnection(conn)) continue;
+      if (conn.id.isNotEmpty && !_seenBlockedConnectionIds.add(conn.id)) {
+        continue;
+      }
+      addedCount++;
+      final host = AdBlockConfig.normalizeDomain(conn.metadata.host);
+      if (host != null) {
+        nextRecent ??= List<String>.from(state.recentBlockedDomains);
+        nextRecent.remove(host);
+        nextRecent.insert(0, host);
+        if (nextRecent.length > _maxRecentBlockedDomains) {
+          nextRecent.removeRange(_maxRecentBlockedDomains, nextRecent.length);
+        }
+      }
+    }
+    if (addedCount > 0) {
+      state = state.copyWith(
+        adBlockBlockedCount: state.adBlockBlockedCount + addedCount,
+        recentBlockedDomains: nextRecent ?? state.recentBlockedDomains,
+      );
+    }
+  }
+
   void _resetTelemetryAndConnections() {
+    _seenBlockedConnectionIds.clear();
     _ref.read(pomeloTelemetryProvider.notifier).state =
         const PomeloTelemetryState();
     _ref.read(pomeloConnectionsProvider.notifier).state = const [];
+  }
+
+  bool get _shouldWatchConnections =>
+      _inspectorListeners > 0 || _ref.read(settingsProvider).adBlock.enabled;
+
+  void _syncConnectionsStream() {
+    if (!state.isConnected || _apiClient == null || !_isForegroundActive) {
+      return;
+    }
+    if (_shouldWatchConnections) {
+      _startConnectionsStream();
+    } else {
+      _connSub?.cancel();
+      _connSub = null;
+    }
   }
 
   /// Pauses/resumes polling and WebSocket telemetry when app moves between
@@ -663,6 +776,8 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
       _startLiveTrafficAndTimer();
       if (_inspectorListeners > 0) {
         _startInspectorStreams();
+      } else if (_shouldWatchConnections) {
+        _startConnectionsStream();
       }
     }
   }
@@ -684,8 +799,10 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
       _inspectorListeners--;
     }
     if (_inspectorListeners == 0) {
-      _connSub?.cancel();
-      _connSub = null;
+      if (!_ref.read(settingsProvider).adBlock.enabled) {
+        _connSub?.cancel();
+        _connSub = null;
+      }
       _logSub?.cancel();
       _logSub = null;
     }
@@ -949,6 +1066,8 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
               elapsed: Duration.zero,
               downBytesPerSec: 0,
               upBytesPerSec: 0,
+              adBlockBlockedCount: 0,
+              recentBlockedDomains: const [],
             );
           } else if (vpnState.status == VpnStatus.error) {
             state = state.copyWith(
@@ -1035,6 +1154,35 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
         sharedContainerDir: sharedDir,
       );
       await _ensureBundledGeoAssets(homeDir);
+
+      var effectiveSettings = settings;
+      if (settings.adBlock.enabled) {
+        final hasCache = await AdBlockRuleService.hasValidCache(
+          homeDir,
+          settings.adBlock.preset,
+        );
+        if (!hasCache) {
+          try {
+            await _ref
+                .read(adBlockRuleServiceProvider)
+                .ensureRuleSet(homeDir, settings.adBlock.preset);
+          } catch (e) {
+            final logsNotifier = _ref.read(pomeloLogsProvider.notifier);
+            logsNotifier.state = [
+              LogEntry(
+                type: 'warning',
+                payload: _s.adBlockConnectFallbackLog(e),
+                timestamp: DateTime.now(),
+              ),
+              ...logsNotifier.state,
+            ];
+            effectiveSettings = settings.copyWith(
+              adBlock: settings.adBlock.copyWith(enabled: false),
+            );
+          }
+        }
+      }
+
       final rawFile = File(profile.filePath);
       if (!await rawFile.exists()) {
         state = state.copyWith(vpnStatus: VpnStatus.disconnected);
@@ -1056,7 +1204,7 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
         RuntimeConfigOptions(
           controllerAddress: controllerAddr,
           controllerSecret: secret,
-          settings: settings.copyWith(mixedPort: effectiveMixedPort),
+          settings: effectiveSettings.copyWith(mixedPort: effectiveMixedPort),
           lowMemoryMode: Platform.isIOS,
           desktopTunMode: Platform.isWindows,
         ),
@@ -1126,8 +1274,172 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
       upBytesPerSec: 0,
       downHistory: List.filled(16, 0.0),
       upHistory: List.filled(16, 0.0),
+      adBlockBlockedCount: 0,
+      recentBlockedDomains: const [],
     );
     return _s.disconnectedToast;
+  }
+
+  Future<Directory> _resolveHomeDir() async {
+    String? sharedDir;
+    try {
+      sharedDir = await _ref.read(vpnBridgeProvider).getSharedContainerDir();
+    } catch (_) {}
+    return _ref
+        .read(pomeloStorageProvider)
+        .resolveHomeDir(sharedContainerDir: sharedDir);
+  }
+
+  /// Regenerates `runtime.yaml` and hot-reloads it into the running mihomo core
+  /// via `PUT /configs?force=true` without dropping the VPN tunnel.
+  Future<bool> reloadRuntimeConfigIfConnected() async {
+    if (!state.isConnected ||
+        _apiClient == null ||
+        _activeControllerAddress == null ||
+        _activeControllerSecret == null) {
+      return false;
+    }
+    final profile = _ref.read(profilesProvider).activeProfile;
+    if (profile == null) return false;
+    final rawFile = File(profile.filePath);
+    if (!await rawFile.exists()) return false;
+
+    final homeDir = await _resolveHomeDir();
+    final rawYaml = await rawFile.readAsString();
+    final settings = _ref.read(settingsProvider);
+
+    int? liveTunFd;
+    if (!Platform.isWindows) {
+      try {
+        final liveCfg = await _apiClient!.getConfigs();
+        final tun = liveCfg['tun'];
+        if (tun is Map) {
+          final fd = (tun['file-descriptor'] as num?)?.toInt();
+          if (fd != null && fd > 0) {
+            liveTunFd = fd;
+          }
+        }
+      } catch (_) {}
+    }
+
+    final runtimeYaml = await _ref
+        .read(configGeneratorProvider)
+        .generateRuntimeYamlAsync(
+          rawYaml,
+          RuntimeConfigOptions(
+            controllerAddress: _activeControllerAddress!,
+            controllerSecret: _activeControllerSecret!,
+            settings: settings.copyWith(mixedPort: _activeMixedPort),
+            tunFileDescriptor: liveTunFd,
+            lowMemoryMode: Platform.isIOS,
+            desktopTunMode: Platform.isWindows,
+          ),
+          isEn: _s.isEn,
+        );
+
+    final runtimeFile = File(p.join(homeDir.path, 'runtime.yaml'));
+    final tmpFile = File('${runtimeFile.path}.tmp');
+    await tmpFile.writeAsString(runtimeYaml, flush: true);
+    await tmpFile.rename(runtimeFile.path);
+
+    await _apiClient!.reloadConfig(runtimeFile.path, force: true);
+    return true;
+  }
+
+  Future<String> toggleAdBlock(bool enabled) async {
+    if (state.isAdBlockBusy) return _s.startingInProgress;
+    state = state.copyWith(isAdBlockBusy: true);
+    try {
+      if (enabled) {
+        final homeDir = await _resolveHomeDir();
+        final preset = _ref.read(settingsProvider).adBlock.preset;
+        await _ref
+            .read(adBlockRuleServiceProvider)
+            .ensureRuleSet(homeDir, preset);
+        await _ref.read(settingsProvider.notifier).setAdBlockEnabled(true);
+      } else {
+        await _ref.read(settingsProvider.notifier).setAdBlockEnabled(false);
+      }
+      await reloadRuntimeConfigIfConnected();
+      _syncConnectionsStream();
+      return _s.adBlockToggled(enabled);
+    } on AdBlockRuleException catch (e) {
+      return _s.adBlockDownloadFailed(e.message);
+    } catch (e) {
+      return _s.adBlockDownloadFailed(e);
+    } finally {
+      if (mounted) {
+        state = state.copyWith(isAdBlockBusy: false);
+      }
+    }
+  }
+
+  Future<String> changeAdBlockPreset(AdBlockPreset preset) async {
+    if (state.isAdBlockBusy) return _s.startingInProgress;
+    final current = _ref.read(settingsProvider).adBlock;
+    if (current.preset == preset) {
+      return _s.adBlockPresetSwitched(_s.adBlockPresetLabel(preset));
+    }
+    state = state.copyWith(isAdBlockBusy: true);
+    try {
+      if (current.enabled) {
+        final homeDir = await _resolveHomeDir();
+        await _ref
+            .read(adBlockRuleServiceProvider)
+            .ensureRuleSet(homeDir, preset);
+      }
+      await _ref.read(settingsProvider.notifier).setAdBlockPreset(preset);
+      if (current.enabled) {
+        await reloadRuntimeConfigIfConnected();
+      }
+      return _s.adBlockPresetSwitched(_s.adBlockPresetLabel(preset));
+    } on AdBlockRuleException catch (e) {
+      return _s.adBlockDownloadFailed(e.message);
+    } catch (e) {
+      return _s.adBlockDownloadFailed(e);
+    } finally {
+      if (mounted) {
+        state = state.copyWith(isAdBlockBusy: false);
+      }
+    }
+  }
+
+  Future<String> addAdBlockAllowlistDomain(String raw) async {
+    final normalized = AdBlockConfig.normalizeDomain(raw);
+    if (normalized == null) {
+      return _s.adBlockInvalidDomain;
+    }
+    final current = _ref.read(settingsProvider).adBlock;
+    if (current.allowlist.contains(normalized)) {
+      return _s.adBlockDomainAlreadyAllowed(normalized);
+    }
+    await _ref
+        .read(settingsProvider.notifier)
+        .addAdBlockAllowlistDomain(normalized);
+    if (current.enabled) {
+      try {
+        await reloadRuntimeConfigIfConnected();
+      } catch (e) {
+        return _s.reloadFailed(e);
+      }
+    }
+    return _s.adBlockDomainAllowed(normalized);
+  }
+
+  Future<String> removeAdBlockAllowlistDomain(String domain) async {
+    final normalized =
+        AdBlockConfig.normalizeDomain(domain) ?? domain.trim().toLowerCase();
+    await _ref
+        .read(settingsProvider.notifier)
+        .removeAdBlockAllowlistDomain(normalized);
+    if (_ref.read(settingsProvider).adBlock.enabled) {
+      try {
+        await reloadRuntimeConfigIfConnected();
+      } catch (e) {
+        return _s.reloadFailed(e);
+      }
+    }
+    return _s.adBlockDomainRemoved(normalized);
   }
 
   /// Restarts the active VPN tunnel cleanly so network-level setting changes
@@ -1205,6 +1517,8 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
     _detachStreams();
     final client = MihomoApiClient(baseUrl: controllerAddr, secret: secret);
     _apiClient = client;
+    _activeControllerAddress = controllerAddr;
+    _activeControllerSecret = secret;
 
     String versionText = state.coreVersion;
     Map<String, ProxyNode> proxies = state.proxies;
@@ -1358,6 +1672,8 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
       _startLiveTrafficAndTimer();
       if (_inspectorListeners > 0) {
         _startInspectorStreams();
+      } else if (_shouldWatchConnections) {
+        _startConnectionsStream();
       }
     }
   }
@@ -1402,7 +1718,7 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
     }, onError: (_) {});
   }
 
-  void _startInspectorStreams() {
+  void _startConnectionsStream() {
     final client = _apiClient;
     if (client == null || !state.isConnected) return;
 
@@ -1414,7 +1730,15 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
       );
       _ref.read(pomeloConnectionsProvider.notifier).state =
           snapshot.connections;
+      recordConnectionsForAdBlock(snapshot.connections);
     }, onError: (_) {});
+  }
+
+  void _startInspectorStreams() {
+    final client = _apiClient;
+    if (client == null || !state.isConnected) return;
+
+    _startConnectionsStream();
 
     _logSub ??= client.watchLogs().listen((entry) {
       final logsNotifier = _ref.read(pomeloLogsProvider.notifier);
@@ -2245,6 +2569,8 @@ class PomeloController extends StateNotifier<PomeloRuntimeState> {
     _pauseLiveStreams();
     _apiClient?.close();
     _apiClient = null;
+    _activeControllerAddress = null;
+    _activeControllerSecret = null;
   }
 
   @override
