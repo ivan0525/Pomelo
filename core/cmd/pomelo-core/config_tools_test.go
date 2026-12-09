@@ -1,12 +1,17 @@
 package main
 
 import (
+	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
+	P "github.com/metacubex/mihomo/constant/provider"
+	"github.com/metacubex/mihomo/rules/provider"
 	"github.com/pomelo/core"
 	"go.yaml.in/yaml/v3"
 )
@@ -645,4 +650,454 @@ func TestExtractPreviewNormalizesCorruptedYAMLCaseInsensitiveParamsAndSingleGrou
 		t.Fatalf("expected synthesized group type select, got %v", gMap["type"])
 	}
 	validateConvertedRuntimeYAML(t, multiOut)
+}
+
+func seedTestGeoDatabases(t *testing.T, dir string) {
+	t.Helper()
+	for _, pair := range [][2]string{
+		{"../../../assets/geo/geoip.metadb", "geoip.metadb"},
+		{"../../../assets/geo/geosite.dat", "GeoSite.dat"},
+	} {
+		if b, err := os.ReadFile(pair[0]); err == nil {
+			_ = os.WriteFile(filepath.Join(dir, pair[1]), b, 0o600)
+		}
+	}
+}
+
+func writeTestDomainMRS(t *testing.T, dst string, domains []string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		t.Fatalf("mkdir %s: %v", filepath.Dir(dst), err)
+	}
+	var buf bytes.Buffer
+	payload := strings.Join(domains, "\n") + "\n"
+	if err := provider.ConvertToMrs([]byte(payload), P.Domain, P.TextRule, &buf); err != nil {
+		t.Fatalf("ConvertToMrs failed: %v", err)
+	}
+	if err := os.WriteFile(dst, buf.Bytes(), 0o600); err != nil {
+		t.Fatalf("write mrs %s: %v", dst, err)
+	}
+}
+
+func TestNormalizeAdBlockAllowlist(t *testing.T) {
+	raw := []string{
+		" https://Click.Example.COM/path?a=1#frag ",
+		"+.ad.test",
+		"*.sub.domain.org:443/x",
+		".leading-dot.net",
+		"http://UPPER.Case.IO:8443",
+		"invalid domain",
+		"a*.wildcard.com",
+		"a,b.com",
+		"localhost",
+		".com",
+		"+.com",
+		"..double-lead.com",
+		"trailing.dot.com.",
+		"double..dot.com",
+		"ftp://example.com",
+		"bad-port.com:abc",
+		"empty-port.com:",
+		"",
+		"   ",
+		"click.example.com",
+		"AD.TEST",
+	}
+
+	got := normalizeAdBlockAllowlist(raw)
+	want := []string{
+		"+.click.example.com",
+		"+.ad.test",
+		"+.sub.domain.org",
+		"+.leading-dot.net",
+		"+.upper.case.io",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("normalizeAdBlockAllowlist mismatch:\ngot:  %#v\nwant: %#v", got, want)
+	}
+}
+
+func TestBuildRuntimeYAMLAdBlockDisabledLeavesConfigUntouched(t *testing.T) {
+	raw := `mixed-port: 7890
+proxies:
+  - name: "Tokyo-01"
+    type: ss
+    server: 1.2.3.4
+    port: 443
+    cipher: aes-128-gcm
+    password: pass
+proxy-groups:
+  - name: "Proxy"
+    type: select
+    proxies:
+      - Tokyo-01
+rule-providers:
+  existing_sub:
+    type: http
+    behavior: domain
+    url: https://example.com/sub.yaml
+    path: ./rulesets/sub.yaml
+rules:
+  - DOMAIN-SUFFIX,google.com,Proxy
+  - MATCH,Proxy
+`
+
+	baseOpts := runtimeBuildOptions{
+		ControllerAddress: "127.0.0.1:19100",
+		ControllerSecret:  "secret",
+		Mode:              "rule",
+		MixedPort:         7890,
+		DesktopTunMode:    true,
+		TunEnabled:        false,
+		SnifferEnabled:    true,
+		DnsEnhancedMode:   "fake-ip",
+		BypassLan:         false,
+		BypassCn:          false,
+	}
+
+	outNil, err := buildRuntimeYAML(raw, baseOpts, true)
+	if err != nil {
+		t.Fatalf("buildRuntimeYAML nil adBlock failed: %v", err)
+	}
+
+	disabledOpts := baseOpts
+	disabledOpts.AdBlock = &adBlockOptions{
+		Enabled:   false,
+		Preset:    "strict",
+		Allowlist: []string{"example.com"},
+	}
+	outDisabled, err := buildRuntimeYAML(raw, disabledOpts, true)
+	if err != nil {
+		t.Fatalf("buildRuntimeYAML disabled adBlock failed: %v", err)
+	}
+
+	if outNil != outDisabled {
+		t.Fatalf("expected disabled adBlock output to match nil adBlock output")
+	}
+
+	var parsed map[string]any
+	if err := yaml.Unmarshal([]byte(outDisabled), &parsed); err != nil {
+		t.Fatalf("unmarshal yaml: %v", err)
+	}
+	providers, _ := parsed["rule-providers"].(map[string]any)
+	if _, exists := providers[adBlockProviderName]; exists {
+		t.Fatalf("unexpected %s provider when disabled", adBlockProviderName)
+	}
+	if _, exists := providers[adBlockAllowProviderName]; exists {
+		t.Fatalf("unexpected %s provider when disabled", adBlockAllowProviderName)
+	}
+	if _, exists := providers["existing_sub"]; !exists {
+		t.Fatalf("expected existing_sub provider preserved")
+	}
+	rules, _ := parsed["rules"].([]any)
+	wantRules := []any{"DOMAIN-SUFFIX,google.com,Proxy", "MATCH,Proxy"}
+	if !reflect.DeepEqual(rules, wantRules) {
+		t.Fatalf("expected untouched rules %v, got %v", wantRules, rules)
+	}
+}
+
+func TestBuildRuntimeYAMLAdBlockBalancedPlacementAndOverrides(t *testing.T) {
+	raw := `mixed-port: 7890
+proxies:
+  - name: "Tokyo-01"
+    type: ss
+    server: 1.2.3.4
+    port: 443
+    cipher: aes-128-gcm
+    password: pass
+proxy-groups:
+  - name: "Proxy"
+    type: select
+    proxies:
+      - Tokyo-01
+rules:
+  - DOMAIN-SUFFIX,google.com,Proxy
+  - MATCH,Proxy
+`
+
+	optsWithLan := runtimeBuildOptions{
+		ControllerAddress: "127.0.0.1:19101",
+		ControllerSecret:  "secret",
+		Mode:              "rule",
+		MixedPort:         7890,
+		DesktopTunMode:    true,
+		DnsEnhancedMode:   "fake-ip",
+		BypassLan:         true,
+		BypassCn:          true,
+		AdBlock: &adBlockOptions{
+			Enabled: true,
+		},
+	}
+
+	outWithLan, err := buildRuntimeYAML(raw, optsWithLan, true)
+	if err != nil {
+		t.Fatalf("buildRuntimeYAML with BypassLan failed: %v", err)
+	}
+	var docWithLan map[string]any
+	if err := yaml.Unmarshal([]byte(outWithLan), &docWithLan); err != nil {
+		t.Fatalf("unmarshal yaml: %v", err)
+	}
+
+	providers, _ := docWithLan["rule-providers"].(map[string]any)
+	adProvider, _ := providers[adBlockProviderName].(map[string]any)
+	if asString(adProvider["type"]) != "http" ||
+		asString(adProvider["behavior"]) != "domain" ||
+		asString(adProvider["format"]) != "mrs" ||
+		asString(adProvider["url"]) != adBlockPresets["balanced"].URL ||
+		asString(adProvider["path"]) != adBlockPresets["balanced"].Path ||
+		asInt(adProvider["interval"]) != 86400 {
+		t.Fatalf("unexpected balanced adblock provider: %+v", adProvider)
+	}
+	if _, exists := providers[adBlockAllowProviderName]; exists {
+		t.Fatalf("did not expect allowlist provider without allowlist")
+	}
+
+	rulesWithLan, _ := docWithLan["rules"].([]any)
+	if len(rulesWithLan) < 6 {
+		t.Fatalf("unexpected rules list: %v", rulesWithLan)
+	}
+	if asString(rulesWithLan[3]) != "IP-CIDR,192.168.0.0/16,DIRECT,no-resolve" ||
+		asString(rulesWithLan[4]) != "RULE-SET,pomelo_adblock,REJECT" ||
+		asString(rulesWithLan[5]) != "DOMAIN-SUFFIX,google.com,Proxy" {
+		t.Fatalf("expected adblock rule right after LAN CIDR rules and before subscription rules, got %v", rulesWithLan)
+	}
+
+	optsNoBypass := optsWithLan
+	optsNoBypass.BypassLan = false
+	optsNoBypass.BypassCn = false
+	optsNoBypass.AdBlock = &adBlockOptions{
+		Enabled:      true,
+		Preset:       "unknown-fallback",
+		RejectAction: "reject-drop",
+		RuleSetURL:   "https://mirror.example.com/custom.mrs",
+		RuleSetPath:  "./rulesets/custom.mrs",
+	}
+
+	outNoBypass, err := buildRuntimeYAML(raw, optsNoBypass, true)
+	if err != nil {
+		t.Fatalf("buildRuntimeYAML without bypass failed: %v", err)
+	}
+	var docNoBypass map[string]any
+	if err := yaml.Unmarshal([]byte(outNoBypass), &docNoBypass); err != nil {
+		t.Fatalf("unmarshal yaml: %v", err)
+	}
+	rulesNoBypass, _ := docNoBypass["rules"].([]any)
+	wantNoBypassRules := []any{
+		"RULE-SET,pomelo_adblock,REJECT-DROP",
+		"DOMAIN-SUFFIX,google.com,Proxy",
+		"MATCH,Proxy",
+	}
+	if !reflect.DeepEqual(rulesNoBypass, wantNoBypassRules) {
+		t.Fatalf("expected adblock rule first when BypassLan=false, got %v", rulesNoBypass)
+	}
+	providersNoBypass, _ := docNoBypass["rule-providers"].(map[string]any)
+	customProvider, _ := providersNoBypass[adBlockProviderName].(map[string]any)
+	if asString(customProvider["url"]) != "https://mirror.example.com/custom.mrs" ||
+		asString(customProvider["path"]) != "./rulesets/custom.mrs" {
+		t.Fatalf("expected custom url/path override, got %+v", customProvider)
+	}
+}
+
+func TestBuildRuntimeYAMLAdBlockStrictAllowlistPreservesProvidersAndIsIdempotent(t *testing.T) {
+	raw := `mixed-port: 7890
+proxies:
+  - name: "Tokyo-01"
+    type: ss
+    server: 1.2.3.4
+    port: 443
+    cipher: aes-128-gcm
+    password: pass
+proxy-groups:
+  - name: "Proxy"
+    type: select
+    proxies:
+      - Tokyo-01
+rule-providers:
+  sub_custom:
+    type: http
+    behavior: classical
+    url: https://example.com/custom.yaml
+    path: ./rulesets/custom.yaml
+rules:
+  - DOMAIN-SUFFIX,google.com,Proxy
+  - MATCH,Proxy
+`
+
+	var opts runtimeBuildOptions
+	rawOptsJSON := `{
+		"controllerAddress": "127.0.0.1:19102",
+		"controllerSecret": "secret",
+		"mode": "rule",
+		"mixedPort": 7890,
+		"desktopTunMode": true,
+		"dnsEnhancedMode": "fake-ip",
+		"bypassLan": true,
+		"bypassCn": false,
+		"adBlock": {
+			"enabled": true,
+			"preset": "strict",
+			"allowlist": [" https://Click.Example.COM/path ", "+.ad.test", "invalid domain", "click.example.com"],
+			"rejectAction": "reject"
+		}
+	}`
+	if err := json.Unmarshal([]byte(rawOptsJSON), &opts); err != nil {
+		t.Fatalf("unmarshal options json: %v", err)
+	}
+
+	outFirst, err := buildRuntimeYAML(raw, opts, true)
+	if err != nil {
+		t.Fatalf("buildRuntimeYAML strict with allowlist failed: %v", err)
+	}
+
+	var doc map[string]any
+	if err := yaml.Unmarshal([]byte(outFirst), &doc); err != nil {
+		t.Fatalf("unmarshal yaml: %v", err)
+	}
+	providers, _ := doc["rule-providers"].(map[string]any)
+	if _, exists := providers["sub_custom"]; !exists {
+		t.Fatalf("expected pre-existing rule-provider sub_custom preserved")
+	}
+	adProvider, _ := providers[adBlockProviderName].(map[string]any)
+	if asString(adProvider["url"]) != adBlockPresets["strict"].URL ||
+		asString(adProvider["path"]) != adBlockPresets["strict"].Path {
+		t.Fatalf("expected strict preset spec, got %+v", adProvider)
+	}
+	allowProvider, _ := providers[adBlockAllowProviderName].(map[string]any)
+	if asString(allowProvider["type"]) != "inline" || asString(allowProvider["behavior"]) != "domain" {
+		t.Fatalf("unexpected allowlist provider header: %+v", allowProvider)
+	}
+	wantPayload := []any{"+.click.example.com", "+.ad.test"}
+	if !reflect.DeepEqual(allowProvider["payload"], wantPayload) {
+		t.Fatalf("unexpected allowlist payload:\ngot:  %#v\nwant: %#v", allowProvider["payload"], wantPayload)
+	}
+
+	wantRule := "AND,((RULE-SET,pomelo_adblock),(NOT,((RULE-SET,pomelo_adblock_allow)))),REJECT"
+	rules, _ := doc["rules"].([]any)
+	if len(rules) < 6 || asString(rules[4]) != wantRule {
+		t.Fatalf("expected allowlisted adblock rule at index 4, got %v", rules)
+	}
+
+	optsNoAllow := opts
+	optsNoAllow.AdBlock = &adBlockOptions{
+		Enabled: true,
+		Preset:  "strict",
+	}
+	outSecond, err := buildRuntimeYAML(outFirst, optsNoAllow, true)
+	if err != nil {
+		t.Fatalf("second buildRuntimeYAML failed: %v", err)
+	}
+	var docSecond map[string]any
+	if err := yaml.Unmarshal([]byte(outSecond), &docSecond); err != nil {
+		t.Fatalf("unmarshal second yaml: %v", err)
+	}
+	providersSecond, _ := docSecond["rule-providers"].(map[string]any)
+	if _, exists := providersSecond[adBlockAllowProviderName]; exists {
+		t.Fatalf("expected stale %s provider deleted when allowlist cleared", adBlockAllowProviderName)
+	}
+	if _, exists := providersSecond["sub_custom"]; !exists {
+		t.Fatalf("expected sub_custom preserved across rebuilds")
+	}
+	rulesSecond, _ := docSecond["rules"].([]any)
+	adRuleCount := 0
+	for _, r := range rulesSecond {
+		if strings.Contains(asString(r), adBlockProviderName) {
+			adRuleCount++
+		}
+	}
+	if adRuleCount != 1 || asString(rulesSecond[4]) != "RULE-SET,pomelo_adblock,REJECT" {
+		t.Fatalf("expected single idempotent adblock rule at index 4, got %v", rulesSecond)
+	}
+}
+
+func TestBuildRuntimeYAMLAdBlockRealMihomoValidateConfig(t *testing.T) {
+	raw := `mixed-port: 7890
+proxies:
+  - name: "Tokyo-01"
+    type: ss
+    server: 1.2.3.4
+    port: 443
+    cipher: aes-128-gcm
+    password: pass
+proxy-groups:
+  - name: "Proxy"
+    type: select
+    proxies:
+      - Tokyo-01
+rules:
+  - DOMAIN-SUFFIX,google.com,Proxy
+  - MATCH,Proxy
+`
+
+	homeDir := t.TempDir()
+	seedTestGeoDatabases(t, homeDir)
+	writeTestDomainMRS(t, filepath.Join(homeDir, "rulesets", "pomelo-adblock-balanced.mrs"), []string{
+		"+.ads.example.com",
+		"+.tracker.test",
+	})
+	writeTestDomainMRS(t, filepath.Join(homeDir, "rulesets", "pomelo-adblock-strict.mrs"), []string{
+		"+.ads.example.com",
+		"+.click.example.com",
+	})
+
+	cases := []struct {
+		name string
+		opts runtimeBuildOptions
+	}{
+		{
+			name: "balanced-without-allowlist",
+			opts: runtimeBuildOptions{
+				ControllerAddress: "127.0.0.1:19103",
+				ControllerSecret:  "secret",
+				Mode:              "rule",
+				MixedPort:         7890,
+				DesktopTunMode:    true,
+				TunEnabled:        false,
+				SnifferEnabled:    true,
+				DnsEnhancedMode:   "fake-ip",
+				BypassLan:         true,
+				BypassCn:          true,
+				AdBlock: &adBlockOptions{
+					Enabled: true,
+					Preset:  "balanced",
+				},
+			},
+		},
+		{
+			name: "strict-with-allowlist-and-reject-drop",
+			opts: runtimeBuildOptions{
+				ControllerAddress: "127.0.0.1:19104",
+				ControllerSecret:  "secret",
+				Mode:              "rule",
+				MixedPort:         7890,
+				DesktopTunMode:    true,
+				TunEnabled:        false,
+				SnifferEnabled:    true,
+				DnsEnhancedMode:   "fake-ip",
+				BypassLan:         false,
+				BypassCn:          false,
+				AdBlock: &adBlockOptions{
+					Enabled:      true,
+					Preset:       "strict",
+					Allowlist:    []string{" https://Click.Example.COM/path ", "+.ad.test", "invalid domain", "click.example.com"},
+					RejectAction: "reject-drop",
+				},
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			outYAML, err := buildRuntimeYAML(raw, tc.opts, true)
+			if err != nil {
+				t.Fatalf("buildRuntimeYAML failed: %v", err)
+			}
+			yamlPath := filepath.Join(homeDir, tc.name+".yaml")
+			if err := os.WriteFile(yamlPath, []byte(outYAML), 0o600); err != nil {
+				t.Fatalf("write runtime yaml: %v", err)
+			}
+			if errMsg := core.ValidateConfig(homeDir, yamlPath); errMsg != "" {
+				t.Fatalf("mihomo ValidateConfig rejected %s runtime yaml: %s\nYAML:\n%s", tc.name, errMsg, outYAML)
+			}
+		})
+	}
 }

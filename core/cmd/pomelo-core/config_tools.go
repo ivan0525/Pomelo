@@ -41,22 +41,62 @@ type inspectConfigResult struct {
 	LeafOrder     []string                    `json:"leafOrder,omitempty"`
 }
 
+type adBlockOptions struct {
+	Enabled      bool     `json:"enabled"`
+	Preset       string   `json:"preset,omitempty"`
+	Allowlist    []string `json:"allowlist,omitempty"`
+	RejectAction string   `json:"rejectAction,omitempty"`
+	RuleSetURL   string   `json:"ruleSetUrl,omitempty"`
+	RuleSetPath  string   `json:"ruleSetPath,omitempty"`
+}
+
+type adBlockPresetSpec struct {
+	URL  string
+	Path string
+}
+
+const (
+	adBlockProviderName      = "pomelo_adblock"
+	adBlockAllowProviderName = "pomelo_adblock_allow"
+	adBlockDefaultPreset     = "balanced"
+	adBlockDefaultInterval   = 86400
+)
+
+var adBlockPresets = map[string]adBlockPresetSpec{
+	"balanced": {
+		URL:  "https://testingcf.jsdelivr.net/gh/TG-Twilight/AWAvenue-Ads-Rule@main/Filters/AWAvenue-Ads-Rule-Clash.mrs",
+		Path: "./rulesets/pomelo-adblock-balanced.mrs",
+	},
+	"strict": {
+		URL:  "https://testingcf.jsdelivr.net/gh/Cats-Team/AdRules@main/adrules-mihomo.mrs",
+		Path: "./rulesets/pomelo-adblock-strict.mrs",
+	},
+}
+
+var privateLanCIDRs = map[string]struct{}{
+	"127.0.0.0/8":    {},
+	"10.0.0.0/8":     {},
+	"172.16.0.0/12":  {},
+	"192.168.0.0/16": {},
+}
+
 type runtimeBuildOptions struct {
-	ControllerAddress string `json:"controllerAddress"`
-	ControllerSecret  string `json:"controllerSecret"`
-	Mode              string `json:"mode"`
-	Ipv6Enabled       bool   `json:"ipv6Enabled"`
-	UnifiedDelay      bool   `json:"unifiedDelay"`
-	MixedPort         int    `json:"mixedPort"`
-	GeoAutoUpdate     bool   `json:"geoAutoUpdate"`
-	DesktopTunMode    bool   `json:"desktopTunMode"`
-	TunEnabled        bool   `json:"tunEnabled"`
-	SnifferEnabled    bool   `json:"snifferEnabled"`
-	DnsEnhancedMode   string `json:"dnsEnhancedMode"`
-	BypassLan         bool     `json:"bypassLan"`
-	BypassCn          bool     `json:"bypassCn"`
-	LowMemoryMode     bool     `json:"lowMemoryMode"`
-	PrivateDNSServers []string `json:"privateDnsServers,omitempty"`
+	ControllerAddress string          `json:"controllerAddress"`
+	ControllerSecret  string          `json:"controllerSecret"`
+	Mode              string          `json:"mode"`
+	Ipv6Enabled       bool            `json:"ipv6Enabled"`
+	UnifiedDelay      bool            `json:"unifiedDelay"`
+	MixedPort         int             `json:"mixedPort"`
+	GeoAutoUpdate     bool            `json:"geoAutoUpdate"`
+	DesktopTunMode    bool            `json:"desktopTunMode"`
+	TunEnabled        bool            `json:"tunEnabled"`
+	SnifferEnabled    bool            `json:"snifferEnabled"`
+	DnsEnhancedMode   string          `json:"dnsEnhancedMode"`
+	BypassLan         bool            `json:"bypassLan"`
+	BypassCn          bool            `json:"bypassCn"`
+	LowMemoryMode     bool            `json:"lowMemoryMode"`
+	PrivateDNSServers []string        `json:"privateDnsServers,omitempty"`
+	AdBlock           *adBlockOptions `json:"adBlock,omitempty"`
 }
 
 func stripUTF8BOM(s string) string {
@@ -1104,94 +1144,96 @@ func buildRuntimeYAML(rawYaml string, opts runtimeBuildOptions, isEn bool) (stri
 		}
 	}
 
-	// 6. Optional LAN & Mainland China bypass rules
-	if rawRules, ok := root["rules"].([]any); ok && (opts.BypassLan || opts.BypassCn) {
-		updatedRules := make([]string, 0, len(rawRules)+10)
-		for _, r := range rawRules {
-			updatedRules = append(updatedRules, asString(r))
-		}
-		modified := false
+	adBlockEnabled := opts.AdBlock != nil && opts.AdBlock.Enabled
+	if opts.BypassLan || opts.BypassCn || adBlockEnabled {
+		updatedRules, hasRules := extractRuleStrings(root["rules"])
+		if hasRules || adBlockEnabled {
+			modified := false
 
-		if opts.BypassLan {
-			hasLanCIDRRule := false
-			hasResolvingGeoipLanRule := false
-			for _, r := range updatedRules {
-				upper := strings.ToUpper(strings.TrimSpace(r))
-				if strings.Contains(upper, "IP-CIDR,192.168.0.0/16") {
-					hasLanCIDRRule = true
-				}
-				if strings.HasPrefix(upper, "GEOIP,LAN,") && !strings.Contains(upper, "NO-RESOLVE") {
-					hasResolvingGeoipLanRule = true
-				}
-			}
-			if !hasLanCIDRRule {
-				lanRules := []string{
-					"IP-CIDR,127.0.0.0/8,DIRECT,no-resolve",
-					"IP-CIDR,10.0.0.0/8,DIRECT,no-resolve",
-					"IP-CIDR,172.16.0.0/12,DIRECT,no-resolve",
-					"IP-CIDR,192.168.0.0/16,DIRECT,no-resolve",
-				}
-				updatedRules = append(lanRules, updatedRules...)
-				modified = true
-			}
-			// Add a resolving GEOIP,LAN,DIRECT rule before MATCH so corporate intranet domains
-			// that resolve to private LAN IPs go DIRECT instead of hitting overseas proxies.
-			if !hasResolvingGeoipLanRule {
-				insertIdx := len(updatedRules)
-				for idx, r := range updatedRules {
-					if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(r)), "MATCH,") {
-						insertIdx = idx
-						break
+			if opts.BypassLan {
+				hasLanCIDRRule := false
+				hasResolvingGeoipLanRule := false
+				for _, r := range updatedRules {
+					upper := strings.ToUpper(strings.TrimSpace(r))
+					if strings.Contains(upper, "IP-CIDR,192.168.0.0/16") {
+						hasLanCIDRRule = true
+					}
+					if strings.HasPrefix(upper, "GEOIP,LAN,") && !strings.Contains(upper, "NO-RESOLVE") {
+						hasResolvingGeoipLanRule = true
 					}
 				}
-				tail := append([]string{}, updatedRules[insertIdx:]...)
-				updatedRules = append(updatedRules[:insertIdx], append([]string{"GEOIP,LAN,DIRECT"}, tail...)...)
-				modified = true
-			}
-		}
-
-		if opts.BypassCn {
-			hasCnRule := false
-			for _, r := range updatedRules {
-				upper := strings.ToUpper(r)
-				if strings.Contains(upper, "GEOIP,CN") ||
-					strings.Contains(upper, "GEOSITE,CN") ||
-					(strings.Contains(upper, "RULE-SET") &&
-						(strings.Contains(upper, "CN") || strings.Contains(upper, "CHINA") || strings.Contains(upper, "DIRECT"))) {
-					hasCnRule = true
-					break
+				if !hasLanCIDRRule {
+					lanRules := []string{
+						"IP-CIDR,127.0.0.0/8,DIRECT,no-resolve",
+						"IP-CIDR,10.0.0.0/8,DIRECT,no-resolve",
+						"IP-CIDR,172.16.0.0/12,DIRECT,no-resolve",
+						"IP-CIDR,192.168.0.0/16,DIRECT,no-resolve",
+					}
+					updatedRules = append(lanRules, updatedRules...)
+					modified = true
 				}
-			}
-			if !hasCnRule {
-				insertIdx := len(updatedRules)
-				matchTarget := ""
-				for idx, r := range updatedRules {
-					trimmed := strings.TrimSpace(r)
-					if strings.HasPrefix(strings.ToUpper(trimmed), "MATCH,") {
-						insertIdx = idx
-						if commaIdx := strings.IndexByte(trimmed, ','); commaIdx >= 0 && commaIdx+1 < len(trimmed) {
-							matchTarget = strings.TrimSpace(trimmed[commaIdx+1:])
+				if !hasResolvingGeoipLanRule {
+					insertIdx := len(updatedRules)
+					for idx, r := range updatedRules {
+						if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(r)), "MATCH,") {
+							insertIdx = idx
+							break
 						}
+					}
+					tail := append([]string{}, updatedRules[insertIdx:]...)
+					updatedRules = append(updatedRules[:insertIdx], append([]string{"GEOIP,LAN,DIRECT"}, tail...)...)
+					modified = true
+				}
+			}
+
+			if opts.BypassCn {
+				hasCnRule := false
+				for _, r := range updatedRules {
+					upper := strings.ToUpper(r)
+					if strings.Contains(upper, "GEOIP,CN") ||
+						strings.Contains(upper, "GEOSITE,CN") ||
+						(strings.Contains(upper, "RULE-SET") &&
+							(strings.Contains(upper, "CN") || strings.Contains(upper, "CHINA") || strings.Contains(upper, "DIRECT"))) {
+						hasCnRule = true
 						break
 					}
 				}
-				cnRules := []string{
-					"DOMAIN-SUFFIX,cn,DIRECT",
-					"GEOSITE,cn,DIRECT",
-				}
-				if matchTarget != "" && !strings.EqualFold(matchTarget, "DIRECT") && !strings.EqualFold(matchTarget, "REJECT") {
-					cnRules = append(cnRules, fmt.Sprintf("GEOSITE,geolocation-!cn,%s", matchTarget))
-				}
-				cnRules = append(cnRules, "GEOIP,CN,DIRECT")
+				if !hasCnRule {
+					insertIdx := len(updatedRules)
+					matchTarget := ""
+					for idx, r := range updatedRules {
+						trimmed := strings.TrimSpace(r)
+						if strings.HasPrefix(strings.ToUpper(trimmed), "MATCH,") {
+							insertIdx = idx
+							if commaIdx := strings.IndexByte(trimmed, ','); commaIdx >= 0 && commaIdx+1 < len(trimmed) {
+								matchTarget = strings.TrimSpace(trimmed[commaIdx+1:])
+							}
+							break
+						}
+					}
+					cnRules := []string{
+						"DOMAIN-SUFFIX,cn,DIRECT",
+						"GEOSITE,cn,DIRECT",
+					}
+					if matchTarget != "" && !strings.EqualFold(matchTarget, "DIRECT") && !strings.EqualFold(matchTarget, "REJECT") {
+						cnRules = append(cnRules, fmt.Sprintf("GEOSITE,geolocation-!cn,%s", matchTarget))
+					}
+					cnRules = append(cnRules, "GEOIP,CN,DIRECT")
 
-				tail := append([]string{}, updatedRules[insertIdx:]...)
-				updatedRules = append(updatedRules[:insertIdx], append(cnRules, tail...)...)
+					tail := append([]string{}, updatedRules[insertIdx:]...)
+					updatedRules = append(updatedRules[:insertIdx], append(cnRules, tail...)...)
+					modified = true
+				}
+			}
+
+			if adBlockEnabled {
+				updatedRules = applyAdBlockToRuntime(root, updatedRules, opts.AdBlock)
 				modified = true
 			}
-		}
 
-		if modified {
-			root["rules"] = updatedRules
+			if modified {
+				root["rules"] = updatedRules
+			}
 		}
 	}
 
@@ -1200,6 +1242,195 @@ func buildRuntimeYAML(rawYaml string, opts runtimeBuildOptions, isEn bool) (stri
 		return "", fmt.Errorf("marshal runtime yaml: %w", err)
 	}
 	return string(outBytes), nil
+}
+
+func resolveAdBlockPreset(name string) adBlockPresetSpec {
+	key := strings.ToLower(strings.TrimSpace(name))
+	if spec, ok := adBlockPresets[key]; ok {
+		return spec
+	}
+	return adBlockPresets[adBlockDefaultPreset]
+}
+
+func resolveAdBlockAction(action string) string {
+	if strings.EqualFold(strings.TrimSpace(action), "reject-drop") {
+		return "REJECT-DROP"
+	}
+	return "REJECT"
+}
+
+func normalizeAdBlockAllowlist(raw []string) []string {
+	if len(raw) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(raw))
+	out := make([]string, 0, len(raw))
+	for _, entry := range raw {
+		domain, ok := normalizeAdBlockDomain(entry)
+		if !ok {
+			continue
+		}
+		if _, exists := seen[domain]; exists {
+			continue
+		}
+		seen[domain] = struct{}{}
+		out = append(out, "+."+domain)
+	}
+	return out
+}
+
+func normalizeAdBlockDomain(raw string) (string, bool) {
+	s := strings.ToLower(strings.TrimSpace(raw))
+	if s == "" {
+		return "", false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] == ' ' || s[i] == '\t' || s[i] == '\r' || s[i] == '\n' {
+			return "", false
+		}
+	}
+	if rest, ok := strings.CutPrefix(s, "https://"); ok {
+		s = rest
+	} else if rest, ok := strings.CutPrefix(s, "http://"); ok {
+		s = rest
+	}
+	if cut := strings.IndexAny(s, "/?#"); cut >= 0 {
+		s = s[:cut]
+	}
+	if host, port, hasColon := strings.Cut(s, ":"); hasColon {
+		if port == "" || !isASCIIAllDigits(port) {
+			return "", false
+		}
+		s = host
+	}
+	switch {
+	case strings.HasPrefix(s, "+."):
+		s = strings.TrimPrefix(s, "+.")
+	case strings.HasPrefix(s, "*."):
+		s = strings.TrimPrefix(s, "*.")
+	case strings.HasPrefix(s, "."):
+		s = strings.TrimPrefix(s, ".")
+	}
+	if s == "" || !strings.Contains(s, ".") || strings.HasPrefix(s, ".") || strings.HasSuffix(s, ".") || strings.Contains(s, "..") {
+		return "", false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		isLower := c >= 'a' && c <= 'z'
+		isDigit := c >= '0' && c <= '9'
+		if !isLower && !isDigit && c != '.' && c != '-' {
+			return "", false
+		}
+	}
+	return s, true
+}
+
+func isASCIIAllDigits(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return len(s) > 0
+}
+
+func isLeadingPrivateLanCIDRRule(rule string) bool {
+	parts := strings.Split(rule, ",")
+	if len(parts) < 3 {
+		return false
+	}
+	if strings.ToUpper(strings.TrimSpace(parts[0])) != "IP-CIDR" {
+		return false
+	}
+	if strings.ToUpper(strings.TrimSpace(parts[2])) != "DIRECT" {
+		return false
+	}
+	_, ok := privateLanCIDRs[strings.TrimSpace(parts[1])]
+	return ok
+}
+
+func isPomeloAdBlockRule(rule string) bool {
+	lower := strings.ToLower(strings.TrimSpace(rule))
+	return strings.HasPrefix(lower, "rule-set,"+adBlockProviderName+",") ||
+		strings.Contains(lower, "(rule-set,"+adBlockProviderName+")")
+}
+
+func extractRuleStrings(raw any) ([]string, bool) {
+	switch v := raw.(type) {
+	case []any:
+		out := make([]string, 0, len(v)+10)
+		for _, r := range v {
+			out = append(out, asString(r))
+		}
+		return out, true
+	case []string:
+		out := make([]string, len(v), len(v)+10)
+		copy(out, v)
+		return out, true
+	default:
+		return nil, false
+	}
+}
+
+func applyAdBlockToRuntime(root map[string]any, rules []string, opts *adBlockOptions) []string {
+	preset := resolveAdBlockPreset(opts.Preset)
+	action := resolveAdBlockAction(opts.RejectAction)
+
+	ruleSetURL := strings.TrimSpace(opts.RuleSetURL)
+	if ruleSetURL == "" {
+		ruleSetURL = preset.URL
+	}
+	ruleSetPath := strings.TrimSpace(opts.RuleSetPath)
+	if ruleSetPath == "" {
+		ruleSetPath = preset.Path
+	}
+
+	ruleProviders, ok := root["rule-providers"].(map[string]any)
+	if !ok || ruleProviders == nil {
+		ruleProviders = make(map[string]any)
+		root["rule-providers"] = ruleProviders
+	}
+	ruleProviders[adBlockProviderName] = map[string]any{
+		"type":     "http",
+		"behavior": "domain",
+		"format":   "mrs",
+		"url":      ruleSetURL,
+		"path":     ruleSetPath,
+		"interval": adBlockDefaultInterval,
+	}
+
+	allowlist := normalizeAdBlockAllowlist(opts.Allowlist)
+	var adBlockRule string
+	if len(allowlist) > 0 {
+		ruleProviders[adBlockAllowProviderName] = map[string]any{
+			"type":     "inline",
+			"behavior": "domain",
+			"payload":  allowlist,
+		}
+		adBlockRule = fmt.Sprintf("AND,((RULE-SET,%s),(NOT,((RULE-SET,%s)))),%s", adBlockProviderName, adBlockAllowProviderName, action)
+	} else {
+		delete(ruleProviders, adBlockAllowProviderName)
+		adBlockRule = fmt.Sprintf("RULE-SET,%s,%s", adBlockProviderName, action)
+	}
+
+	filtered := make([]string, 0, len(rules)+1)
+	for _, r := range rules {
+		if isPomeloAdBlockRule(r) {
+			continue
+		}
+		filtered = append(filtered, r)
+	}
+
+	insertIdx := 0
+	for insertIdx < len(filtered) && isLeadingPrivateLanCIDRRule(filtered[insertIdx]) {
+		insertIdx++
+	}
+
+	out := make([]string, 0, len(filtered)+1)
+	out = append(out, filtered[:insertIdx]...)
+	out = append(out, adBlockRule)
+	out = append(out, filtered[insertIdx:]...)
+	return out
 }
 
 func prependUniqueStrings(existing any, items []string) []string {
