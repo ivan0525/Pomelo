@@ -10,6 +10,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.1.0] - 2026-12-14
+
+### Changed
+- **App Icon Vertical Centering Across All Platforms**: Recentered the combined pomelo body and leaf inside iOS `AppIcon`, Android adaptive foreground and splash drawables (keeping the leaf inside the 66dp safe circle), Android legacy mipmaps, Play Store artwork, and macOS `AppIcon.icns` / `VolumeIcon.icns` via a deterministic generator (`scripts/generate_icons.py`).
+- **Rounded Windows App Icon**: Replaced the square opaque `windows/runner/resources/app_icon.ico` with a 32-bit RGBA continuous-curvature squircle ICO across 7 sizes (`16` to `256` px).
+
+### Performance
+- **macOS In-Place Profile Hot Reload & Faster System Proxy Setup**: Switched connected macOS profile changes (select, delete, import, update, edit, and bypass changes) from full `pomelo-core` restart to in-place `reload` over stdin, keeping `runtime.yaml` inside the active core home directory (including `core-tun`), caching parsed profile previews by file fingerprint, parallelizing `networksetup` read snapshots, and removing redundant `-set*proxystate on` calls.
+
+### Fixed
+- **macOS Active Profile Deletion & Node List Sync**: Immediately switch active profile, clear stale deleted-profile nodes (including when deleting the last profile or while connecting), guard against concurrent switch races, and verify controller secret changes on reconnect.
+- **macOS Menu Bar Window Activation**: Clicking **Open Pomelo** from the menu bar popover now dismisses the popover automatically, switches back to `.regular` activation policy, restores minimized or hidden windows, and activates the main window to the front.
+
+---
+
 ## [1.0.9] - 2026-12-09
 
 ### Added
