@@ -3,110 +3,341 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pomelo — 开源移动端网络代理客户端</title>
-  <style>
-    :root {
-      --bg: #fcfaf4;
-      --card: #ffffff;
-      --text: #2d2a24;
-      --muted: #6c6659;
-      --border: #ebe4d5;
-      --accent: #b88412;
-      --accent-bg: #fff4d6;
-      --mint: #1f7a58;
-      --mint-bg: #e3f6ee;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #151412;
-        --card: #1e1c18;
-        --text: #f3efe6;
-        --muted: #a69e8e;
-        --border: #2f2c25;
-        --accent: #f3c44e;
-        --accent-bg: rgba(243, 196, 78, 0.14);
-        --mint: #5bd1a2;
-        --mint-bg: rgba(91, 209, 162, 0.14);
-      }
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: 40px 16px 64px;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.65;
-    }
-    main {
-      max-width: 760px;
-      margin: 0 auto;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 22px;
-      padding: 36px 28px;
-    }
-    .badge {
-      display: inline-block;
-      padding: 4px 12px;
-      border-radius: 999px;
-      background: var(--accent-bg);
-      color: var(--accent);
-      font-size: 13px;
-      font-weight: 600;
-      margin-bottom: 12px;
-    }
-    h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: -0.3px; }
-    p, li { color: var(--muted); font-size: 15px; }
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin: 22px 0 28px;
-    }
-    .btn {
-      display: inline-block;
-      padding: 10px 18px;
-      border-radius: 999px;
-      font-size: 14px;
-      font-weight: 600;
-      text-decoration: none;
-    }
-    .btn-primary {
-      background: var(--accent-bg);
-      color: var(--accent);
-    }
-    .btn-mint {
-      background: var(--mint-bg);
-      color: var(--mint);
-    }
-    .btn-outline {
-      border: 1px solid var(--border);
-      color: var(--text);
-    }
-    h2 { margin: 24px 0 10px; font-size: 18px; }
-    hr { border: none; border-top: 1px solid var(--border); margin: 28px 0; }
-  </style>
+  <title>Pomelo — 跨平台网络代理客户端</title>
+  <meta name="description" content="由 mihomo (Clash.Meta) 驱动的开源跨平台代理客户端。支持 macOS 原生 SwiftUI、Windows、Android 与 iOS，简洁高效，零遥测。" />
+  <link rel="icon" type="image/png" href="./assets/pomelo-icon.png" />
+  <link rel="apple-touch-icon" href="./assets/pomelo-icon.png" />
+  <link rel="stylesheet" href="./site.css" />
 </head>
 <body>
-  <main>
-    <span class="badge">GPL-3.0 Open Source · Flutter + Mihomo</span>
-    <h1>Pomelo</h1>
-    <p>基于 Flutter 与 Mihomo (Clash.Meta) 内核的开源移动端网络代理配置客户端，提供直观简洁的订阅分组节点管理与全链路隧道分流。<br />An open-source mobile proxy client powered by Flutter &amp; Mihomo (Clash.Meta).</p>
-
-    <div class="actions">
-      <a class="btn btn-primary" href="https://github.com/ivan0525/Pomelo">GitHub 源码仓库</a>
-      <a class="btn btn-mint" href="https://github.com/ivan0525/Pomelo/releases">下载 APK (Releases)</a>
-      <a class="btn btn-outline" href="./privacy.html">隐私政策 / Privacy Policy</a>
+  <header class="nav" role="banner">
+    <div class="nav-inner">
+      <a class="nav-brand" href="#top" aria-label="Pomelo">
+        <img class="nav-icon" src="./assets/pomelo-icon.webp" alt="" width="24" height="24" />
+        <span>Pomelo</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#overview" data-i18n="navOverview">概览</a>
+        <a href="#platforms" data-i18n="navPlatforms">多端设计</a>
+        <a href="#engine" data-i18n="navEngine">内核与隐私</a>
+        <a href="#download" data-i18n="navDownload">下载</a>
+      </nav>
+      <div class="nav-actions">
+        <button class="lang-toggle" id="langToggle" type="button" aria-label="Switch language">EN</button>
+        <a class="nav-cta" href="#download" data-i18n="navGet">获取 Pomelo</a>
+      </div>
     </div>
+  </header>
 
-    <h2>核心特性 · Key Features</h2>
-    <ul>
-      <li>按订阅分组的纯真实节点列表，一键全量连通性测速 / Clean subscription-grouped node list &amp; connectivity test</li>
-      <li>支持 Clash YAML、扫码导入、本地文件及 vless/vmess/trojan/ss/hy2/tuic 分享链接</li>
-      <li>内置 gVisor TUN 虚拟网卡，支持规则/全局/直连模式、大陆直连与分应用代理</li>
-      <li>100% 本地运行，不收集任何个人数据与流量日志 / Zero telemetry or personal data collection</li>
-    </ul>
+  <main id="top">
+    <section class="hero" id="overview">
+      <div class="container hero-copy">
+        <div class="hero-mark">
+          <img src="./assets/pomelo-icon.webp" alt="Pomelo 图标" width="64" height="64" />
+        </div>
+        <h1 class="hero-title" data-i18n="heroTitle">纯粹连接，全平台如一。</h1>
+        <p class="hero-lead" data-i18n="heroLead">
+          基于 mihomo 内核构建的开源网络代理客户端。macOS 采用原生 SwiftUI，Windows、Android 与 iOS 共享克制清晰的设计语言，无广告，零遥测。
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" id="heroPrimaryBtn" href="#download" data-i18n="heroPrimaryDefault">免费下载</a>
+          <a class="btn btn-link" href="#download" data-i18n="heroSecondary">查看全部平台</a>
+        </div>
+        <p class="hero-meta" id="heroReleaseMeta" data-i18n="heroMeta">最新版本 v1.1.1，遵循 GPL-3.0 开源协议</p>
+      </div>
+
+      <div class="container stage-wrap">
+        <div class="stage-controls" role="tablist" aria-label="Interface preview">
+          <button class="stage-tab is-active" type="button" role="tab" aria-selected="true" data-stage="light" data-i18n="stageLight">浅色外观</button>
+          <button class="stage-tab" type="button" role="tab" aria-selected="false" data-stage="dark" data-i18n="stageDark">深色外观</button>
+          <button class="stage-tab" type="button" role="tab" aria-selected="false" data-stage="proxies" data-i18n="stageProxies">节点管理</button>
+        </div>
+
+        <div class="stage-frame" id="stageFrame" data-mode="light">
+          <div class="window-chrome" aria-hidden="true">
+            <span class="dot dot-r"></span>
+            <span class="dot dot-y"></span>
+            <span class="dot dot-g"></span>
+            <span class="window-title">Pomelo</span>
+          </div>
+          <div class="stage-viewport">
+            <img
+              class="stage-img is-active"
+              data-stage-img="light"
+              data-i18n-alt="altStageLight"
+              src="./assets/desktop-connect-light.webp"
+              alt="Pomelo 桌面端浅色连接仪表盘界面"
+              width="2240"
+              height="1480"
+              decoding="async"
+              fetchpriority="high"
+            />
+            <img
+              class="stage-img"
+              data-stage-img="dark"
+              data-i18n-alt="altStageDark"
+              src="./assets/desktop-connect-dark.webp"
+              alt="Pomelo 桌面端深色连接仪表盘界面"
+              width="2240"
+              height="1480"
+              decoding="async"
+              loading="lazy"
+            />
+            <img
+              class="stage-img"
+              data-stage-img="proxies"
+              data-i18n-alt="altStageProxies"
+              src="./assets/desktop-proxies-light.webp"
+              alt="Pomelo 桌面端节点分组与延迟测速界面"
+              width="2240"
+              height="1480"
+              decoding="async"
+              loading="lazy"
+            />
+          </div>
+        </div>
+        <p class="stage-caption" id="stageCaption" data-i18n="stageCaptionLight">
+          一眼掌握连接时长、规则模式、当前出口节点与实时上下行速率曲线。
+        </p>
+      </div>
+    </section>
+
+    <section class="section section-studio" id="platforms">
+      <div class="container">
+        <div class="section-header section-header-center">
+          <h2 class="section-title" data-i18n="multiTitle">从桌面到掌心，同一份克制。</h2>
+          <p class="section-lead" data-i18n="multiLead">
+            在 macOS 与 Windows 上提供三段式侧边栏与多列节点网格；在 Android 与 iOS 上保留单手顺畅触控与即时测速。
+          </p>
+        </div>
+
+        <div class="showcase-grid">
+          <article class="showcase-desktop">
+            <div class="showcase-media desktop-crop">
+              <img
+                data-i18n-alt="altDeskProxies"
+                src="./assets/desktop-proxies-light.webp"
+                alt="Pomelo 桌面端多列代理节点选择界面"
+                width="2240"
+                height="1480"
+                loading="lazy"
+                decoding="async"
+              />
+            </div>
+            <div class="showcase-text">
+              <h3 data-i18n="deskCardTitle">桌面端：macOS 与 Windows</h3>
+              <p data-i18n="deskCardDesc">
+                macOS 采用原生 SwiftUI 与菜单栏常驻控制，支持配置热重载；Windows 完整对齐 macOS 设计，内置系统代理、Wintun 虚拟网卡与自动更新。
+              </p>
+            </div>
+          </article>
+
+          <article class="showcase-mobile">
+            <div class="mobile-pair">
+              <figure class="phone-frame phone-light">
+                <img
+                  data-i18n-alt="altMobLight"
+                  src="./assets/mobile-connect-light.webp"
+                  alt="Pomelo 移动端浅色连接主界面"
+                  width="786"
+                  height="1704"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </figure>
+              <figure class="phone-frame phone-dark">
+                <img
+                  data-i18n-alt="altMobDark"
+                  src="./assets/mobile-proxies-dark.webp"
+                  alt="Pomelo 移动端深色节点选择界面"
+                  width="786"
+                  height="1704"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </figure>
+            </div>
+            <div class="showcase-text">
+              <h3 data-i18n="mobCardTitle">移动端：Android 与 iOS</h3>
+              <p data-i18n="mobCardDesc">
+                按订阅分组展示真实可用节点，一键并发连通性测速。支持扫码与主流分享链接导入、分应用代理与后台常驻保活。
+              </p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-obsidian" id="engine">
+      <div class="container">
+        <div class="section-header section-header-center">
+          <h2 class="section-title" data-i18n="engineTitle">每一条连接，清晰可见。</h2>
+          <p class="section-lead" data-i18n="engineLead">
+            内置 mihomo v1.19.34 核心，提供实时会话监控、去广告拦截与一键放行，同时坚持纯本地运行。
+          </p>
+        </div>
+
+        <div class="pro-frame">
+          <div class="window-chrome window-chrome-dark" aria-hidden="true">
+            <span class="dot dot-r"></span>
+            <span class="dot dot-y"></span>
+            <span class="dot dot-g"></span>
+            <span class="window-title">Pomelo</span>
+          </div>
+          <img
+            class="pro-img"
+            data-i18n-alt="altProConn"
+            src="./assets/desktop-connections-dark.webp"
+            alt="Pomelo 深色模式实时连接与广告拦截监控界面"
+            width="2240"
+            height="1480"
+            loading="lazy"
+            decoding="async"
+          />
+        </div>
+
+        <div class="pillars">
+          <div class="pillar">
+            <h3 data-i18n="pillar1Title">全协议与平滑热重载</h3>
+            <p data-i18n="pillar1Desc">
+              完整支持 VLESS、Trojan、Hysteria2、TUIC、AnyTLS、Shadowsocks 与 WireGuard。切换订阅或规则时内核原地重载，连接不断流。
+            </p>
+          </div>
+          <div class="pillar">
+            <h3 data-i18n="pillar2Title">内置去广告与精准分流</h3>
+            <p data-i18n="pillar2Desc">
+              基于 .mrs 二进制规则集在本地拦截广告与追踪域名，在实时连接列表中点击即可将误拦域名加入白名单。
+            </p>
+          </div>
+          <div class="pillar">
+            <h3 data-i18n="pillar3Title">完全开源，零数据收集</h3>
+            <p data-i18n="pillar3Desc">
+              所有订阅配置、连接记录与日志均仅保存在本机。代码以 GPL-3.0 协议在 GitHub 公开，每份发布包附带 SHA-256 校验值。
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-download" id="download">
+      <div class="container">
+        <div class="section-header section-header-center">
+          <h2 class="section-title" data-i18n="dlTitle">选择你的平台，即刻开始。</h2>
+          <p class="section-lead" id="dlLead" data-i18n="dlLead">
+            当前正式版本 v1.1.1，所有安装包均由 GitHub Actions 自动构建并发布。
+          </p>
+        </div>
+
+        <div class="platform-grid">
+          <article class="platform-card" data-platform="macos">
+            <div class="platform-head">
+              <span class="platform-logo" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/></svg>
+              </span>
+              <span class="platform-rec" data-i18n="recBadge">推荐</span>
+            </div>
+            <h3>macOS</h3>
+            <p class="platform-req" data-i18n="macReq">Apple Silicon 与 Intel 通用版，要求 macOS 15 及以上</p>
+            <p class="platform-note" data-i18n="macNote">原生 SwiftUI 客户端，支持系统代理、菜单栏控制与按需启用 TUN 虚拟网卡。</p>
+            <div class="platform-actions">
+              <a class="btn btn-primary btn-full" id="dlMac" href="https://github.com/ivan0525/Pomelo/releases/download/v1.1.1/Pomelo-v1.1.1-macos-universal.dmg" data-i18n="macBtn">下载 Universal DMG</a>
+              <div class="platform-sublinks">
+                <a id="shaMac" href="https://github.com/ivan0525/Pomelo/releases/download/v1.1.1/SHA256SUMS-macos.txt">SHA-256</a>
+                <a href="https://github.com/ivan0525/Pomelo/releases/latest" data-i18n="releaseNotesLink">更新日志</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="platform-card" data-platform="windows">
+            <div class="platform-head">
+              <span class="platform-logo" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M3 5.55 10.35 4.5v7.05H3V5.55zm0 12.9 7.35 1.05v-7.05H3v6zm8.3 1.18L21 21v-8.55h-9.7v7.18zm0-15.26v7.18H21V3l-9.7 1.37z"/></svg>
+              </span>
+              <span class="platform-rec" data-i18n="recBadge">推荐</span>
+            </div>
+            <h3>Windows</h3>
+            <p class="platform-req" data-i18n="winReq">Windows 10 / 11 (64 位 x64 安装程序)</p>
+            <p class="platform-note" data-i18n="winNote">与 macOS 同源桌面设计，免管理员即可使用系统代理，支持 Wintun TUN 与应用内 OTA 升级。</p>
+            <div class="platform-actions">
+              <a class="btn btn-primary btn-full" id="dlWin" href="https://github.com/ivan0525/Pomelo/releases/download/v1.1.1/Pomelo-v1.1.1-windows-x64-setup.exe" data-i18n="winBtn">下载 x64 安装包 (.exe)</a>
+              <div class="platform-sublinks">
+                <a id="shaWin" href="https://github.com/ivan0525/Pomelo/releases/download/v1.1.1/SHA256SUMS-windows.txt">SHA-256</a>
+                <a href="https://github.com/ivan0525/Pomelo/releases/latest" data-i18n="releaseNotesLink">更新日志</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="platform-card" data-platform="android">
+            <div class="platform-head">
+              <span class="platform-logo" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="25" height="25" fill="currentColor"><path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85a.637.637 0 0 0-.83.22l-1.88 3.24a11.463 11.463 0 0 0-8.94 0L5.65 5.67a.643.643 0 0 0-.87-.2c-.28.18-.37.54-.22.83L6.4 9.48A10.78 10.78 0 0 0 1 18h22a10.78 10.78 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg>
+              </span>
+              <span class="platform-rec" data-i18n="recBadge">推荐</span>
+            </div>
+            <h3>Android</h3>
+            <p class="platform-req" data-i18n="andReq">Android 7.0 及以上，提供 ARM64 与 x86_64 签名包</p>
+            <p class="platform-note" data-i18n="andNote">内置 gVisor TUN、分应用代理、二维码扫描导入与桌面快捷磁贴。</p>
+            <div class="platform-actions">
+              <a class="btn btn-primary btn-full" id="dlAndArm" href="https://github.com/ivan0525/Pomelo/releases/download/v1.1.1/Pomelo-v1.1.1-arm64-v8a.apk" data-i18n="andBtn">下载 ARM64 APK</a>
+              <div class="platform-sublinks">
+                <a id="dlAndX86" href="https://github.com/ivan0525/Pomelo/releases/download/v1.1.1/Pomelo-v1.1.1-x86_64.apk">x86_64 APK</a>
+                <a href="https://play.google.com/apps/testing/com.pomelo.pomelo" target="_blank" rel="noopener">Google Play</a>
+                <a id="shaAnd" href="https://github.com/ivan0525/Pomelo/releases/download/v1.1.1/SHA256SUMS.txt">SHA-256</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="platform-card" data-platform="ios">
+            <div class="platform-head">
+              <span class="platform-logo" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="2.5" width="12" height="19" rx="3"/><line x1="10" y1="18.2" x2="14" y2="18.2" stroke-linecap="round"/></svg>
+              </span>
+              <span class="platform-rec" data-i18n="recBadge">当前设备</span>
+            </div>
+            <h3>iOS</h3>
+            <p class="platform-req" data-i18n="iosReq">iOS 15 及以上，基于 NetworkExtension 隧道</p>
+            <p class="platform-note" data-i18n="iosNote">因 App Store 分发与签名限制，iOS 版本目前通过 GitHub 仓库源码配合 Xcode 自行签名安装。</p>
+            <div class="platform-actions">
+              <a class="btn btn-secondary btn-full" href="https://github.com/ivan0525/Pomelo#readme" target="_blank" rel="noopener" data-i18n="iosBtn">查看 Xcode 构建指南</a>
+              <div class="platform-sublinks">
+                <a href="https://github.com/ivan0525/Pomelo" target="_blank" rel="noopener" data-i18n="sourceRepoLink">GitHub 源码</a>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <div class="verify-strip">
+          <div class="verify-copy">
+            <h3 data-i18n="verifyTitle">安装与安全校验提示</h3>
+            <p data-i18n="verifyBody">
+              macOS 首次打开若提示未公证，请在「系统设置 &gt; 隐私与安全性」中点击「仍要打开」，或在终端执行一次清除隔离属性命令。Windows 安装包内置自动 SHA-256 校验。
+            </p>
+          </div>
+          <div class="verify-cmd">
+            <code id="quarantineCmd">xattr -cr /Applications/Pomelo.app</code>
+            <button type="button" class="copy-btn" id="copyCmdBtn" data-i18n="copyBtn">复制</button>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="./assets/pomelo-icon.webp" alt="" width="20" height="20" />
+        <span>Pomelo</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/ivan0525/Pomelo" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/ivan0525/Pomelo/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/ivan0525/Pomelo/blob/main/CHANGELOG.md" target="_blank" rel="noopener" data-i18n="footerChangelog">更新日志</a>
+        <a href="./privacy.html" data-i18n="footerPrivacy">隐私政策</a>
+      </div>
+      <p class="footer-legal" data-i18n="footerLegal">开源免费，基于 GPL-3.0 协议发布。</p>
+    </div>
+  </footer>
+
+  <script src="./site.js" defer></script>
 </body>
 </html>
