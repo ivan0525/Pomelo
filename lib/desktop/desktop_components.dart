@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
 import '../core/models/proxy_models.dart';
@@ -145,6 +147,7 @@ class _DesktopGlassButtonState extends State<DesktopGlassButton> {
     }
 
     Widget button = MouseRegion(
+      hitTestBehavior: HitTestBehavior.opaque,
       cursor: disabled ? SystemMouseCursors.basic : SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() {
@@ -152,6 +155,7 @@ class _DesktopGlassButtonState extends State<DesktopGlassButton> {
         _pressed = false;
       }),
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTapDown: disabled ? null : (_) => setState(() => _pressed = true),
         onTapUp: disabled ? null : (_) => setState(() => _pressed = false),
         onTapCancel: () => setState(() => _pressed = false),
@@ -232,9 +236,12 @@ class _DesktopIconButtonState extends State<DesktopIconButton> {
   Widget build(BuildContext context) {
     final p = DesktopPalette.of(context);
     final disabled = widget.onPressed == null;
+    final hoverBg = p.isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : const Color(0xFF0F172A).withValues(alpha: 0.06);
     final bg = widget.active
         ? p.accentPrimaryBg
-        : (_hovered && !disabled ? p.bgCardSoft : Colors.transparent);
+        : (_hovered && !disabled ? hoverBg : hoverBg.withValues(alpha: 0.0));
     final fg = widget.active
         ? p.accentPrimary
         : (disabled
@@ -243,6 +250,7 @@ class _DesktopIconButtonState extends State<DesktopIconButton> {
                     (_hovered ? p.textPrimary : p.textSecondary)));
 
     Widget button = MouseRegion(
+      hitTestBehavior: HitTestBehavior.opaque,
       cursor: disabled ? SystemMouseCursors.basic : SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
@@ -327,6 +335,7 @@ class _DesktopTogglePillState extends State<DesktopTogglePill> {
       toggled: active,
       label: widget.label,
       child: MouseRegion(
+        hitTestBehavior: HitTestBehavior.opaque,
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
@@ -737,7 +746,10 @@ class _DesktopPopoverRow<T> extends StatelessWidget {
     final p = DesktopPalette.of(context);
     final isDestructive = option.destructive;
 
-    Color bg = Colors.transparent;
+    final hoverBase = isDestructive
+        ? p.accentCoral
+        : (p.isDark ? Colors.white : p.accentPrimary);
+    Color bg = hoverBase.withValues(alpha: 0.0);
     if (highlighted) {
       bg = isDestructive
           ? p.accentCoralBg
@@ -755,6 +767,7 @@ class _DesktopPopoverRow<T> extends StatelessWidget {
         : (highlighted && !p.isDark ? p.accentPrimary : p.textPrimary);
 
     return MouseRegion(
+      hitTestBehavior: HitTestBehavior.opaque,
       cursor: SystemMouseCursors.click,
       onEnter: (_) => onHover(true),
       onExit: (_) => onHover(false),
@@ -887,6 +900,7 @@ class _DesktopSelectState<T> extends State<DesktopSelect<T>> {
               : p.borderSubtle);
 
     Widget trigger = MouseRegion(
+      hitTestBehavior: HitTestBehavior.opaque,
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
@@ -1217,6 +1231,7 @@ class _DesktopSegmentedControlState<T>
                     for (var i = 0; i < widget.items.length; i++)
                       Expanded(
                         child: MouseRegion(
+                          hitTestBehavior: HitTestBehavior.opaque,
                           cursor: SystemMouseCursors.click,
                           onEnter: (_) => setState(() => _hoveredIndex = i),
                           onExit: (_) => setState(() => _hoveredIndex = null),
@@ -1263,7 +1278,7 @@ class _DesktopSegmentedControlState<T>
   }
 }
 
-class DesktopLiquidModeControl extends StatelessWidget {
+class DesktopLiquidModeControl extends StatefulWidget {
   const DesktopLiquidModeControl({
     super.key,
     required this.selectedMode,
@@ -1277,6 +1292,168 @@ class DesktopLiquidModeControl extends StatelessWidget {
   final bool isEn;
   final ValueChanged<ProxyMode> onSelect;
 
+  @override
+  State<DesktopLiquidModeControl> createState() =>
+      _DesktopLiquidModeControlState();
+}
+
+class _DesktopLiquidModeControlState extends State<DesktopLiquidModeControl>
+    with TickerProviderStateMixin {
+  static const double _width = 332;
+  static const double _height = 44;
+  static const double _pad = 4;
+  static const List<ProxyMode> _modes = ProxyMode.values;
+  static const SpringDescription _slideSpring = SpringDescription(
+    mass: 1.0,
+    stiffness: 340.0,
+    damping: 26.0,
+  );
+
+  late final AnimationController _posController;
+  late final AnimationController _liftController;
+  Timer? _flightTimer;
+
+  late ProxyMode _displayedMode;
+  ProxyMode? _hoveredMode;
+  bool _isDragging = false;
+  double _dragGrabOffset = 0;
+  double _dragVelocity = 0;
+
+  double get _innerWidth => _width - _pad * 2;
+  double get _segWidth => _innerWidth / _modes.length;
+  double get _thumbHeight => _height - _pad * 2;
+  double get _maxThumbX => _innerWidth - _segWidth;
+
+  double _xForMode(ProxyMode mode) {
+    final idx = _modes.indexOf(mode).clamp(0, _modes.length - 1);
+    return idx * _segWidth;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _displayedMode = widget.selectedMode;
+    _posController = AnimationController.unbounded(
+      vsync: this,
+      value: _xForMode(_displayedMode),
+    );
+    _liftController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 190),
+      reverseDuration: const Duration(milliseconds: 240),
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant DesktopLiquidModeControl oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_isDragging && widget.selectedMode != _displayedMode) {
+      _displayedMode = widget.selectedMode;
+      _triggerClickFlight();
+      _animateThumbTo(_xForMode(_displayedMode));
+    }
+  }
+
+  @override
+  void dispose() {
+    _flightTimer?.cancel();
+    _posController.dispose();
+    _liftController.dispose();
+    super.dispose();
+  }
+
+  void _animateThumbTo(double targetX, {double velocity = 0}) {
+    final sim = SpringSimulation(
+      _slideSpring,
+      _posController.value,
+      targetX.clamp(0.0, _maxThumbX),
+      velocity,
+    );
+    _posController.animateWith(sim);
+  }
+
+  void _triggerClickFlight() {
+    _flightTimer?.cancel();
+    _liftController.animateTo(1.0, curve: Curves.easeOutCubic);
+    _flightTimer = Timer(const Duration(milliseconds: 230), () {
+      if (!mounted || _isDragging) return;
+      _liftController.animateTo(0.0, curve: Curves.easeOutCubic);
+    });
+  }
+
+  void _selectModeByClick(double localX) {
+    final relX = (localX - _pad).clamp(0.0, _innerWidth - 0.01);
+    final idx = (relX / _segWidth).floor().clamp(0, _modes.length - 1);
+    final targetMode = _modes[idx];
+    if (targetMode != _displayedMode) {
+      _displayedMode = targetMode;
+      _triggerClickFlight();
+      _animateThumbTo(_xForMode(targetMode));
+    }
+    if (targetMode != widget.selectedMode) {
+      widget.onSelect(targetMode);
+    }
+  }
+
+  void _handleDragStart(DragStartDetails details) {
+    _flightTimer?.cancel();
+    _posController.stop();
+    final relX = details.localPosition.dx - _pad;
+    final currentX = _posController.value;
+    if (relX >= currentX && relX <= currentX + _segWidth) {
+      _dragGrabOffset = relX - currentX;
+    } else {
+      _dragGrabOffset = _segWidth / 2;
+      _posController.value = (relX - _dragGrabOffset).clamp(0.0, _maxThumbX);
+    }
+    setState(() {
+      _isDragging = true;
+      _dragVelocity = 0;
+    });
+    _liftController.animateTo(1.0, curve: Curves.easeOutCubic);
+  }
+
+  void _handleDragUpdate(DragUpdateDetails details) {
+    final relX = details.localPosition.dx - _pad;
+    final nextX = (relX - _dragGrabOffset).clamp(0.0, _maxThumbX);
+    _dragVelocity = details.delta.dx;
+    _posController.value = nextX;
+  }
+
+  void _handleDragEnd({double velocityPxPerSec = 0}) {
+    final projectedCenter =
+        _posController.value +
+        _segWidth / 2 +
+        (velocityPxPerSec * 0.035).clamp(-_segWidth * 0.45, _segWidth * 0.45);
+    final idx = (projectedCenter / _segWidth)
+        .floor()
+        .clamp(0, _modes.length - 1);
+    final targetMode = _modes[idx];
+
+    setState(() {
+      _isDragging = false;
+      _dragVelocity = 0;
+      _displayedMode = targetMode;
+    });
+    _liftController.animateTo(0.0, curve: Curves.easeOutCubic);
+    _animateThumbTo(
+      _xForMode(targetMode),
+      velocity: velocityPxPerSec.clamp(-900.0, 900.0),
+    );
+    if (targetMode != widget.selectedMode) {
+      widget.onSelect(targetMode);
+    }
+  }
+
+  void _updateHover(Offset localPos) {
+    final relX = localPos.dx - _pad;
+    final idx = (relX / _segWidth).floor().clamp(0, _modes.length - 1);
+    final mode = _modes[idx];
+    if (_hoveredMode != mode) {
+      setState(() => _hoveredMode = mode);
+    }
+  }
+
   IconData _iconFor(ProxyMode mode) {
     switch (mode) {
       case ProxyMode.rule:
@@ -1288,120 +1465,563 @@ class DesktopLiquidModeControl extends StatelessWidget {
     }
   }
 
-  String _labelFor(ProxyMode mode) => isEn ? mode.enLabel : mode.zhLabel;
+  String _labelFor(ProxyMode mode) => widget.isEn ? mode.enLabel : mode.zhLabel;
+
+  Widget _buildLabelsRow(
+    DesktopPalette p, {
+    required bool activePass,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: _pad),
+      child: Row(
+        children: _modes.map((mode) {
+          final isHovered = !activePass && !_isDragging && mode == _hoveredMode;
+          final Color fg;
+          if (activePass) {
+            fg = p.isDark ? Colors.white : const Color(0xFF121418);
+          } else if (isHovered) {
+            fg = p.textPrimary.withValues(alpha: 0.90);
+          } else {
+            fg = p.textSecondary;
+          }
+
+          return SizedBox(
+            width: _segWidth,
+            height: _height,
+            child: Center(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(_iconFor(mode), size: 14, color: fg),
+                  const SizedBox(width: 6),
+                  Text(
+                    _labelFor(mode),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: activePass
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      color: fg,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = DesktopPalette.of(context);
-    const modes = ProxyMode.values;
-    final selectedIndex = modes.indexOf(selectedMode);
+    final hoveredIndex = _hoveredMode == null || _isDragging
+        ? null
+        : _modes.indexOf(_hoveredMode!);
 
     return SizedBox(
-      width: 324,
-      height: 42,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          const pad = 4.0;
-          final innerWidth = constraints.maxWidth - pad * 2;
-          final segWidth = innerWidth / modes.length;
-          final thumbHeight = constraints.maxHeight - pad * 2;
+      width: _width,
+      height: _height,
+      child: MouseRegion(
+        hitTestBehavior: HitTestBehavior.opaque,
+        cursor: _isDragging
+            ? SystemMouseCursors.grabbing
+            : SystemMouseCursors.click,
+        onHover: (event) => _updateHover(event.localPosition),
+        onExit: (_) {
+          if (_hoveredMode != null) {
+            setState(() => _hoveredMode = null);
+          }
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapUp: (details) => _selectModeByClick(details.localPosition.dx),
+          onHorizontalDragStart: _handleDragStart,
+          onHorizontalDragUpdate: _handleDragUpdate,
+          onHorizontalDragEnd: (details) => _handleDragEnd(
+            velocityPxPerSec: details.primaryVelocity ?? 0,
+          ),
+          onHorizontalDragCancel: () => _handleDragEnd(),
+          child: AnimatedBuilder(
+            animation: Listenable.merge([_posController, _liftController]),
+            builder: (context, _) {
+              final lift = Curves.easeOutCubic.transform(_liftController.value);
+              final currentX = _posController.value.clamp(0.0, _maxThumbX);
+              final speedStretch = _isDragging
+                  ? (_dragVelocity.abs() * 0.0025).clamp(0.0, 0.03)
+                  : 0.0;
+              final scaleX =
+                  lerpDouble(1.0, _isDragging ? 1.065 : 1.045, lift)! +
+                  speedStretch;
+              final scaleY = lerpDouble(1.0, _isDragging ? 1.18 : 1.12, lift)!;
 
-          return Container(
-            padding: const EdgeInsets.all(pad),
-            decoration: BoxDecoration(
-              color: p.isDark
-                  ? Colors.white.withValues(alpha: 0.06)
-                  : Colors.black.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                color: p.isDark
-                    ? Colors.white.withValues(alpha: 0.11)
-                    : p.borderSubtle,
-                width: 0.85,
-              ),
-            ),
-            child: Stack(
-              children: [
-                AnimatedPositioned(
-                  duration: const Duration(milliseconds: 260),
-                  curve: Curves.easeOutCubic,
-                  left: selectedIndex * segWidth,
-                  top: 0,
-                  width: segWidth,
-                  height: thumbHeight,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: isConnected
-                          ? (p.isDark
-                                ? p.accentMint.withValues(alpha: 0.22)
-                                : Color.alphaBlend(
-                                    p.accentMint.withValues(alpha: 0.14),
-                                    Colors.white,
-                                  ))
-                          : (p.isDark
-                                ? Colors.white.withValues(alpha: 0.14)
-                                : Colors.white.withValues(alpha: 0.96)),
+              final thumbW = _segWidth * scaleX;
+              final thumbH = _thumbHeight * scaleY;
+              final centerX = _pad + currentX + _segWidth / 2;
+              final centerY = _height / 2;
+              final thumbRect = Rect.fromCenter(
+                center: Offset(centerX, centerY),
+                width: thumbW,
+                height: thumbH,
+              );
+              final thumbRRect = RRect.fromRectAndRadius(
+                thumbRect,
+                Radius.circular(thumbH / 2),
+              );
+
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  // Layer 1: Recessed translucent Liquid Glass trough
+                  Positioned.fill(
+                    child: ClipRRect(
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: Colors.white.withValues(
-                          alpha: p.isDark ? 0.22 : 0.85,
-                        ),
-                        width: 0.9,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(
-                            alpha: p.isDark ? 0.28 : 0.09,
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                        child: CustomPaint(
+                          painter: _LiquidTrackPainter(
+                            palette: p,
+                            hoveredIndex: hoveredIndex,
+                            segmentCount: _modes.length,
+                            pad: _pad,
                           ),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
                         ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-                Row(
-                  children: modes.map((mode) {
-                    final active = mode == selectedMode;
-                    final fg = active
-                        ? (p.isDark ? Colors.white : const Color(0xFF141210))
-                        : p.textSecondary;
-                    return Expanded(
-                      child: MouseRegion(
-                        cursor: SystemMouseCursors.click,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => onSelect(mode),
-                          child: Center(
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(_iconFor(mode), size: 14, color: fg),
-                                const SizedBox(width: 6),
-                                Text(
-                                  _labelFor(mode),
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: active
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                    color: fg,
-                                  ),
-                                ),
-                              ],
+
+                  // Layer 2: Inactive labels inverse-clipped out under glass lens
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: ExcludeSemantics(
+                        child: ClipPath(
+                          clipper: _InverseRRectClipper(thumbRRect),
+                          child: _buildLabelsRow(p, activePass: false),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  // Layer 3: Elevated contact + ambient shadow beneath the glass lens
+                  Positioned.fromRect(
+                    rect: thumbRect,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: p.isDark
+                                    ? lerpDouble(0.30, 0.44, lift)!
+                                    : lerpDouble(0.08, 0.13, lift)!,
+                              ),
+                              blurRadius: lerpDouble(9, 16, lift)!,
+                              spreadRadius: lerpDouble(-0.5, 0.2, lift)!,
+                              offset: Offset(0, lerpDouble(2.5, 5.0, lift)!),
+                            ),
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: p.isDark ? 0.20 : 0.05,
+                              ),
+                              blurRadius: lerpDouble(2.5, 4.5, lift)!,
+                              offset: const Offset(0, 1),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  // Layer 4: Liquid Glass optical lens capsule
+                  Positioned.fromRect(
+                    rect: thumbRect,
+                    child: IgnorePointer(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(
+                            sigmaX: lerpDouble(14, 5, lift)!,
+                            sigmaY: lerpDouble(14, 5, lift)!,
+                          ),
+                          child: CustomPaint(
+                            painter: _LiquidGlassLensPainter(
+                              palette: p,
+                              isConnected: widget.isConnected,
+                              lift: lift,
                             ),
                           ),
                         ),
                       ),
-                    );
-                  }).toList(),
-                ),
-              ],
-            ),
-          );
-        },
+                    ),
+                  ),
+
+                  // Layer 5: Crisp active labels clipped to the glass lens with subtle refraction zoom
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: ClipPath(
+                        clipper: _RRectClipper(thumbRRect),
+                        child: Transform.scale(
+                          scale: 1.0 + 0.04 * lift,
+                          alignment: Alignment.center,
+                          origin: Offset(
+                            centerX - _width / 2,
+                            centerY - _height / 2,
+                          ),
+                          child: _buildLabelsRow(p, activePass: true),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
       ),
     );
+  }
+}
+
+class _RRectClipper extends CustomClipper<Path> {
+  const _RRectClipper(this.rrect);
+
+  final RRect rrect;
+
+  @override
+  Path getClip(Size size) => Path()..addRRect(rrect);
+
+  @override
+  bool shouldReclip(covariant _RRectClipper oldClipper) =>
+      oldClipper.rrect != rrect;
+}
+
+class _InverseRRectClipper extends CustomClipper<Path> {
+  const _InverseRRectClipper(this.rrect);
+
+  final RRect rrect;
+
+  @override
+  Path getClip(Size size) {
+    return Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Offset.zero & size)
+      ..addRRect(rrect);
+  }
+
+  @override
+  bool shouldReclip(covariant _InverseRRectClipper oldClipper) =>
+      oldClipper.rrect != rrect;
+}
+
+class _LiquidTrackPainter extends CustomPainter {
+  const _LiquidTrackPainter({
+    required this.palette,
+    required this.hoveredIndex,
+    required this.segmentCount,
+    required this.pad,
+  });
+
+  final DesktopPalette palette;
+  final int? hoveredIndex;
+  final int segmentCount;
+  final double pad;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final outer = RRect.fromRectAndRadius(
+      rect,
+      Radius.circular(size.height / 2),
+    );
+
+    // Translucent recessed glass base
+    final basePaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: palette.isDark
+            ? [
+                Colors.black.withValues(alpha: 0.24),
+                Colors.white.withValues(alpha: 0.065),
+              ]
+            : [
+                const Color(0xFF0F172A).withValues(alpha: 0.075),
+                const Color(0xFF0F172A).withValues(alpha: 0.032),
+              ],
+      ).createShader(rect);
+    canvas.drawRRect(outer, basePaint);
+
+    // Subtle frosted mist tint in light mode
+    if (!palette.isDark) {
+      canvas.drawRRect(
+        outer,
+        Paint()..color = Colors.white.withValues(alpha: 0.34),
+      );
+    }
+
+    // Soft hover whisper on inactive segment
+    if (hoveredIndex != null && segmentCount > 0) {
+      final innerW = size.width - pad * 2;
+      final segW = innerW / segmentCount;
+      final segRect = Rect.fromLTWH(
+        pad + hoveredIndex! * segW,
+        pad,
+        segW,
+        size.height - pad * 2,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(segRect, Radius.circular(segRect.height / 2)),
+        Paint()
+          ..color = palette.isDark
+              ? Colors.white.withValues(alpha: 0.05)
+              : Colors.white.withValues(alpha: 0.38),
+      );
+    }
+
+    // Top inner concave shadow
+    canvas.save();
+    canvas.clipRRect(outer);
+    final innerShadowPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: const Alignment(0, 0.35),
+        colors: [
+          Colors.black.withValues(alpha: palette.isDark ? 0.26 : 0.055),
+          Colors.transparent,
+        ],
+      ).createShader(rect);
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, size.width, size.height * 0.45),
+      innerShadowPaint,
+    );
+    canvas.restore();
+
+    // Recessed bezel rim stroke (darker top, catching light at bottom)
+    final borderRect = rect.deflate(0.5);
+    final borderRRect = RRect.fromRectAndRadius(
+      borderRect,
+      Radius.circular(borderRect.height / 2),
+    );
+    final borderPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.95
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: palette.isDark
+            ? [
+                Colors.white.withValues(alpha: 0.07),
+                Colors.white.withValues(alpha: 0.16),
+              ]
+            : [
+                Colors.black.withValues(alpha: 0.11),
+                Colors.white.withValues(alpha: 0.85),
+              ],
+      ).createShader(borderRect);
+    canvas.drawRRect(borderRRect, borderPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _LiquidTrackPainter oldDelegate) {
+    return oldDelegate.palette.isDark != palette.isDark ||
+        oldDelegate.hoveredIndex != hoveredIndex;
+  }
+}
+
+class _LiquidGlassLensPainter extends CustomPainter {
+  const _LiquidGlassLensPainter({
+    required this.palette,
+    required this.isConnected,
+    required this.lift,
+  });
+
+  final DesktopPalette palette;
+  final bool isConnected;
+  final double lift;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final radius = Radius.circular(size.height / 2);
+    final outer = RRect.fromRectAndRadius(rect, radius);
+
+    // 1. Optical glass body gradient (clears up as it lifts into droplet state)
+    final bodyColors = palette.isDark
+        ? [
+            Colors.white.withValues(alpha: lerpDouble(0.24, 0.18, lift)!),
+            Colors.white.withValues(alpha: lerpDouble(0.11, 0.06, lift)!),
+            Colors.white.withValues(alpha: lerpDouble(0.16, 0.13, lift)!),
+          ]
+        : [
+            Colors.white.withValues(alpha: lerpDouble(0.86, 0.56, lift)!),
+            Colors.white.withValues(alpha: lerpDouble(0.58, 0.24, lift)!),
+            Colors.white.withValues(alpha: lerpDouble(0.76, 0.44, lift)!),
+          ];
+    canvas.drawRRect(
+      outer,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: const [0.0, 0.55, 1.0],
+          colors: bodyColors,
+        ).createShader(rect),
+    );
+
+    // 2. Subtle connected emerald tint (fades slightly when lifted into clear lens)
+    if (isConnected) {
+      final tintAlpha = palette.isDark
+          ? lerpDouble(0.24, 0.14, lift)!
+          : lerpDouble(0.16, 0.09, lift)!;
+      canvas.drawRRect(
+        outer,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              palette.accentMint.withValues(alpha: tintAlpha * 0.85),
+              palette.accentMint.withValues(alpha: tintAlpha * 1.15),
+            ],
+          ).createShader(rect),
+      );
+    }
+
+    // 3. Convex upper specular dome highlight (curved liquid meniscus)
+    final domeRect = Rect.fromLTWH(
+      2.5,
+      1.2,
+      size.width - 5.0,
+      size.height * 0.48,
+    );
+    final domeRRect = RRect.fromRectAndRadius(
+      domeRect,
+      Radius.circular(domeRect.height / 2),
+    );
+    canvas.drawRRect(
+      domeRRect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withValues(
+              alpha: palette.isDark
+                  ? lerpDouble(0.32, 0.42, lift)!
+                  : lerpDouble(0.76, 0.88, lift)!,
+            ),
+            Colors.white.withValues(alpha: 0.0),
+          ],
+        ).createShader(domeRect),
+    );
+
+    // 4. Lower caustic bounce glow (light refracting through glass base)
+    final causticCenter = Offset(size.width * 0.5, size.height * 1.05);
+    final causticColor = isConnected
+        ? palette.accentMint
+        : (palette.isDark ? const Color(0xFF93C5FD) : Colors.white);
+    canvas.drawRRect(
+      outer,
+      Paint()
+        ..shader = RadialGradient(
+          center: Alignment(
+            (causticCenter.dx / size.width) * 2 - 1,
+            (causticCenter.dy / size.height) * 2 - 1,
+          ),
+          radius: 0.95,
+          colors: [
+            causticColor.withValues(
+              alpha: palette.isDark
+                  ? lerpDouble(0.22, 0.30, lift)!
+                  : lerpDouble(0.42, 0.56, lift)!,
+            ),
+            causticColor.withValues(alpha: 0.0),
+          ],
+        ).createShader(rect),
+    );
+
+    // 5. Subtle chromatic prismatic refraction rim
+    final prismRect = rect.deflate(1.25);
+    final prismRRect = RRect.fromRectAndRadius(
+      prismRect,
+      Radius.circular(prismRect.height / 2),
+    );
+    canvas.drawRRect(
+      prismRRect,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            const Color(0xFF93C5FD).withValues(
+              alpha: palette.isDark
+                  ? lerpDouble(0.16, 0.28, lift)!
+                  : lerpDouble(0.18, 0.32, lift)!,
+            ),
+            Colors.transparent,
+            (isConnected ? palette.accentMint : const Color(0xFFFDE68A))
+                .withValues(
+                  alpha: palette.isDark
+                      ? lerpDouble(0.14, 0.24, lift)!
+                      : lerpDouble(0.18, 0.30, lift)!,
+                ),
+          ],
+        ).createShader(prismRect),
+    );
+
+    // 6. 360-degree diagonal specular Fresnel bevel rim
+    final rimRect = rect.deflate(0.65);
+    final rimRRect = RRect.fromRectAndRadius(
+      rimRect,
+      Radius.circular(rimRect.height / 2),
+    );
+    canvas.drawRRect(
+      rimRRect,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          stops: const [0.0, 0.38, 0.62, 1.0],
+          colors: palette.isDark
+              ? [
+                  Colors.white.withValues(alpha: lerpDouble(0.46, 0.64, lift)!),
+                  Colors.white.withValues(alpha: 0.12),
+                  Colors.white.withValues(alpha: 0.10),
+                  Colors.white.withValues(alpha: lerpDouble(0.28, 0.44, lift)!),
+                ]
+              : [
+                  Colors.white.withValues(alpha: 0.96),
+                  Colors.white.withValues(alpha: 0.30),
+                  Colors.white.withValues(alpha: 0.24),
+                  Colors.white.withValues(alpha: 0.80),
+                ],
+        ).createShader(rimRect),
+    );
+
+    // 7. Crisp micro outer hairline for high-luminance separation
+    final edgeRect = rect.deflate(0.25);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(edgeRect, Radius.circular(edgeRect.height / 2)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.55
+        ..color = Colors.black.withValues(
+          alpha: palette.isDark ? 0.22 : 0.075,
+        ),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _LiquidGlassLensPainter oldDelegate) {
+    return oldDelegate.palette.isDark != palette.isDark ||
+        oldDelegate.isConnected != isConnected ||
+        (oldDelegate.lift - lift).abs() > 0.001;
   }
 }
 
@@ -1427,10 +2047,12 @@ class _DesktopSwitchState extends State<DesktopSwitch> {
     final p = DesktopPalette.of(context);
     final disabled = widget.onChanged == null;
     return MouseRegion(
+      hitTestBehavior: HitTestBehavior.opaque,
       cursor: disabled ? SystemMouseCursors.basic : SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: disabled ? null : () => widget.onChanged!(!widget.value),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),

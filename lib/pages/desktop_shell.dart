@@ -451,7 +451,10 @@ class _WindowCaptionButtonState extends State<_WindowCaptionButton> {
     final p = DesktopPalette.of(context);
     final isClose = widget.kind == _CaptionButtonKind.close;
 
-    Color bg = Colors.transparent;
+    final baseHover = isClose
+        ? const Color(0xFFE81123)
+        : (p.isDark ? Colors.white : Colors.black);
+    Color bg = baseHover.withValues(alpha: 0.0);
     if (isClose) {
       if (_pressed) {
         bg = const Color(0xFFC42B1C).withValues(alpha: 0.9);
@@ -459,13 +462,9 @@ class _WindowCaptionButtonState extends State<_WindowCaptionButton> {
         bg = const Color(0xFFE81123);
       }
     } else if (_pressed) {
-      bg = p.isDark
-          ? Colors.white.withValues(alpha: 0.12)
-          : Colors.black.withValues(alpha: 0.09);
+      bg = baseHover.withValues(alpha: p.isDark ? 0.12 : 0.09);
     } else if (_hovered) {
-      bg = p.isDark
-          ? Colors.white.withValues(alpha: 0.08)
-          : Colors.black.withValues(alpha: 0.055);
+      bg = baseHover.withValues(alpha: p.isDark ? 0.08 : 0.055);
     }
 
     final fg = (isClose && (_hovered || _pressed))
@@ -475,6 +474,7 @@ class _WindowCaptionButtonState extends State<_WindowCaptionButton> {
     return Tooltip(
       message: widget.tooltip,
       child: MouseRegion(
+        hitTestBehavior: HitTestBehavior.opaque,
         cursor: SystemMouseCursors.basic,
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() {
@@ -632,20 +632,26 @@ class _DesktopSidebar extends StatelessWidget {
                       width: 22,
                       height: 22,
                       decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            p.accentYellow,
-                            const Color(0xFFE99B3C),
-                          ],
-                        ),
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(5.5),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(
+                              alpha: p.isDark ? 0.28 : 0.10,
+                            ),
+                            blurRadius: 4,
+                            offset: const Offset(0, 1),
+                          ),
+                        ],
                       ),
-                      child: const Icon(
-                        Icons.bolt_rounded,
-                        size: 14,
-                        color: Colors.white,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(5.5),
+                        child: Image.asset(
+                          'assets/images/pomelo_icon.png',
+                          width: 22,
+                          height: 22,
+                          fit: BoxFit.cover,
+                          filterQuality: FilterQuality.high,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -816,24 +822,37 @@ class _SidebarNavItem extends StatefulWidget {
 
 class _SidebarNavItemState extends State<_SidebarNavItem> {
   bool _hovered = false;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
     final p = DesktopPalette.of(context);
+    final hoverInk = p.isDark ? Colors.white : const Color(0xFF0F172A);
     final bgColor = widget.selected
         ? p.accentPrimary
-        : (_hovered
-              ? p.bgCardSoft.withValues(alpha: p.isDark ? 0.65 : 0.85)
-              : Colors.transparent);
+        : (_pressed
+              ? hoverInk.withValues(alpha: p.isDark ? 0.13 : 0.11)
+              : (_hovered
+                    ? hoverInk.withValues(alpha: p.isDark ? 0.08 : 0.072)
+                    : hoverInk.withValues(alpha: 0.0)));
 
     return MouseRegion(
+      hitTestBehavior: HitTestBehavior.opaque,
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
+      onExit: (_) => setState(() {
+        _hovered = false;
+        _pressed = false;
+      }),
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
         onTap: widget.onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
+          duration: const Duration(milliseconds: 120),
+          curve: Curves.easeOut,
           height: 36,
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
@@ -920,10 +939,12 @@ class _SidebarUpdateBannerState extends State<_SidebarUpdateBanner> {
   Widget build(BuildContext context) {
     final p = DesktopPalette.of(context);
     return MouseRegion(
+      hitTestBehavior: HitTestBehavior.opaque,
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
