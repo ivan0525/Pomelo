@@ -10,6 +10,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.1.1] - 2026-12-14
+
+### Changed
+- **Windows Desktop UI Aligned with macOS Design**: Redesigned the Windows desktop shell and pages to match the macOS native client, introducing a 3-section 7-destination sidebar (`Connect`, `Proxies`, `Profiles`, `Monitor`: `Connections` / `Logs` / `Rules`, `System`: `Settings`) with a Cool Studio Light / Deep Obsidian Dark ambient canvas, glass-styled controls, and bottom live status capsule.
+- **Dedicated Windows Desktop Views**: Replaced shared mobile pages on Windows with desktop-native views including a hero glass connection orb and dual live Download/Upload sparklines on Connect, multi-column responsive node grids with latency sorting on Proxies, centered import/YAML/edit dialogs on Profiles, live searchable Connections / Logs / Rules inspectors with automatic WebSocket lifecycle management, and 5-section inline Settings.
+
+---
+
 ## [1.1.0] - 2026-12-14
 
 ### Changed
