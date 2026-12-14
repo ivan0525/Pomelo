@@ -292,18 +292,33 @@ func sanitizeCapturedProxyEntry(entry darwinProxyEntry) darwinProxyEntry {
 
 func captureServiceSnapshot(svc string) darwinServiceSnapshot {
 	snap := darwinServiceSnapshot{Service: svc}
-	if out, err := runNetworksetup("-getwebproxy", svc); err == nil {
-		snap.Web = sanitizeCapturedProxyEntry(parseProxyStateOutput(out))
-	}
-	if out, err := runNetworksetup("-getsecurewebproxy", svc); err == nil {
-		snap.SecureWeb = sanitizeCapturedProxyEntry(parseProxyStateOutput(out))
-	}
-	if out, err := runNetworksetup("-getsocksfirewallproxy", svc); err == nil {
-		snap.Socks = sanitizeCapturedProxyEntry(parseProxyStateOutput(out))
-	}
-	if out, err := runNetworksetup("-getproxybypassdomains", svc); err == nil {
-		snap.BypassDomains = parseBypassDomainsOutput(out)
-	}
+	var wg sync.WaitGroup
+	wg.Add(4)
+	go func() {
+		defer wg.Done()
+		if out, err := runNetworksetup("-getwebproxy", svc); err == nil {
+			snap.Web = sanitizeCapturedProxyEntry(parseProxyStateOutput(out))
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		if out, err := runNetworksetup("-getsecurewebproxy", svc); err == nil {
+			snap.SecureWeb = sanitizeCapturedProxyEntry(parseProxyStateOutput(out))
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		if out, err := runNetworksetup("-getsocksfirewallproxy", svc); err == nil {
+			snap.Socks = sanitizeCapturedProxyEntry(parseProxyStateOutput(out))
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		if out, err := runNetworksetup("-getproxybypassdomains", svc); err == nil {
+			snap.BypassDomains = parseBypassDomainsOutput(out)
+		}
+	}()
+	wg.Wait()
 	return snap
 }
 
@@ -344,23 +359,11 @@ func enableSystemProxy(server, bypass string) (*SysProxySnapshot, error) {
 				setErr(err)
 				return
 			}
-			if _, err := runNetworksetup("-setwebproxystate", service, "on"); err != nil {
-				setErr(err)
-				return
-			}
 			if _, err := runNetworksetup("-setsecurewebproxy", service, host, port); err != nil {
 				setErr(err)
 				return
 			}
-			if _, err := runNetworksetup("-setsecurewebproxystate", service, "on"); err != nil {
-				setErr(err)
-				return
-			}
 			if _, err := runNetworksetup("-setsocksfirewallproxy", service, host, port); err != nil {
-				setErr(err)
-				return
-			}
-			if _, err := runNetworksetup("-setsocksfirewallproxystate", service, "on"); err != nil {
 				setErr(err)
 				return
 			}

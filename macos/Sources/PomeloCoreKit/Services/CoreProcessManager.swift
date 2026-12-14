@@ -80,6 +80,9 @@ public final class CoreProcessManager: @unchecked Sendable {
     private var activeControllerSecret: String?
     private var currentState = VpnState()
     private var stateContinuations: [UUID: AsyncStream<VpnState>.Continuation] = [:]
+    private var reloadWaiters: [UUID: CheckedContinuation<Void, Error>] = [:]
+    private var startupWaiters: [UUID: CheckedContinuation<VpnState, Never>] = [:]
+    private var terminationWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
 
     public init(binaryPath: String? = nil) {
         self.explicitBinaryPath = binaryPath
@@ -145,9 +148,39 @@ public final class CoreProcessManager: @unchecked Sendable {
         lock.lock()
         currentState = next
         let continuations = Array(stateContinuations.values)
+        var readyWaiters: [CheckedContinuation<VpnState, Never>] = []
+        if next.status == .connected || next.status == .error {
+            readyWaiters = Array(startupWaiters.values)
+            startupWaiters.removeAll()
+        }
         lock.unlock()
         for cont in continuations {
             cont.yield(next)
+        }
+        for waiter in readyWaiters {
+            waiter.resume(returning: next)
+        }
+    }
+
+    private func resolveReloadWaiters(with result: Result<Void, Error>) {
+        let waiters: [CheckedContinuation<Void, Error>] = lock.withLock {
+            let values = Array(reloadWaiters.values)
+            reloadWaiters.removeAll()
+            return values
+        }
+        for waiter in waiters {
+            waiter.resume(with: result)
+        }
+    }
+
+    private func resolveTerminationWaiters() {
+        let waiters: [CheckedContinuation<Void, Never>] = lock.withLock {
+            let values = Array(terminationWaiters.values)
+            terminationWaiters.removeAll()
+            return values
+        }
+        for waiter in waiters {
+            waiter.resume()
         }
     }
 
@@ -375,24 +408,38 @@ public final class CoreProcessManager: @unchecked Sendable {
             return err
         }
 
-        // Wait up to 8 seconds for `connected` or `error` event
-        let deadline = Date().addingTimeInterval(8.0)
-        while Date() < deadline {
-            let state = getState()
-            if state.status == .connected || state.status == .error {
-                return state
+        let resultState: VpnState = await withCheckedContinuation { continuation in
+            let waiterId = UUID()
+            var immediate: VpnState?
+            lock.withLock {
+                if currentState.status == .connected || currentState.status == .error {
+                    immediate = currentState
+                } else {
+                    startupWaiters[waiterId] = continuation
+                }
             }
-            try? await Task.sleep(for: .milliseconds(50))
+            if let immediate {
+                continuation.resume(returning: immediate)
+                return
+            }
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 8.0) { [weak self] in
+                guard let self else { return }
+                let timedOutWaiter: CheckedContinuation<VpnState, Never>? = self.lock.withLock {
+                    self.startupWaiters.removeValue(forKey: waiterId)
+                }
+                if let timedOutWaiter {
+                    timedOutWaiter.resume(returning: self.getState())
+                }
+            }
         }
 
-        let latest = getState()
-        if latest.status == .connecting {
+        if resultState.status == .connecting {
             let err = VpnState(status: .error, errorMessage: "Timed out waiting for pomelo-core startup.")
             emitState(err)
             await stop()
             return err
         }
-        return latest
+        return resultState
     }
 
     private func consumeStdoutData(_ data: Data) {
@@ -436,6 +483,14 @@ public final class CoreProcessManager: @unchecked Sendable {
                         errorMessage: ev.message ?? "Unknown pomelo-core error"
                     )
                 )
+            case "reloaded":
+                resolveReloadWaiters(with: .success(()))
+            case "reload_error":
+                resolveReloadWaiters(
+                    with: .failure(
+                        CoreProcessError.commandFailed(ev.message ?? "Failed to reload pomelo-core config")
+                    )
+                )
             case "stopped":
                 emitState(VpnState(status: .disconnected))
             default:
@@ -471,6 +526,12 @@ public final class CoreProcessManager: @unchecked Sendable {
         lock.unlock()
 
         clearProcessHandles(terminated)
+        resolveReloadWaiters(
+            with: .failure(
+                CoreProcessError.commandFailed(lastErr ?? "pomelo-core exited during reload")
+            )
+        )
+        resolveTerminationWaiters()
 
         if stopping || currentStatus == .disconnected {
             emitState(VpnState(status: .disconnected))
@@ -523,6 +584,39 @@ public final class CoreProcessManager: @unchecked Sendable {
         ])
     }
 
+    public func reloadConfig(configURL: URL, timeoutSeconds: TimeInterval = 8.0) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            let waiterId = UUID()
+            let canReload = lock.withLock { () -> Bool in
+                guard activeProcess?.isRunning == true, stdinPipe != nil else {
+                    return false
+                }
+                reloadWaiters[waiterId] = continuation
+                return true
+            }
+            guard canReload else {
+                continuation.resume(throwing: CoreProcessError.commandFailed("pomelo-core is not running"))
+                return
+            }
+
+            let sent = sendLiveCommand([
+                "cmd": "reload",
+                "config": configURL.path,
+            ])
+            guard sent else {
+                let removed = lock.withLock { reloadWaiters.removeValue(forKey: waiterId) }
+                removed?.resume(throwing: CoreProcessError.commandFailed("Failed to write reload command to pomelo-core"))
+                return
+            }
+
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + timeoutSeconds) { [weak self] in
+                guard let self else { return }
+                let timedOut = self.lock.withLock { self.reloadWaiters.removeValue(forKey: waiterId) }
+                timedOut?.resume(throwing: CoreProcessError.startupTimeout("Timed out waiting for pomelo-core reload."))
+            }
+        }
+    }
+
     public func stop() async {
         let (proc, pipe): (Process?, Pipe?) = lock.withLock {
             isStopping = true
@@ -542,25 +636,38 @@ public final class CoreProcessManager: @unchecked Sendable {
         try? pipe?.fileHandleForWriting.close()
 
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                let deadline = Date().addingTimeInterval(8.0)
-                while proc.isRunning && Date() < deadline {
-                    Thread.sleep(forTimeInterval: 0.05)
+            let waiterId = UUID()
+            let alreadyExited = lock.withLock { () -> Bool in
+                if activeProcess !== proc || !proc.isRunning {
+                    return true
                 }
+                terminationWaiters[waiterId] = continuation
+                return false
+            }
+            if alreadyExited {
+                clearProcessHandles(proc)
+                continuation.resume()
+                return
+            }
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 8.0) { [weak self] in
+                guard let self else { return }
+                let stillWaiting = self.lock.withLock { self.terminationWaiters.removeValue(forKey: waiterId) }
+                guard let stillWaiting else { return }
                 if proc.isRunning {
                     proc.terminate()
                     let killDeadline = Date().addingTimeInterval(1.0)
                     while proc.isRunning && Date() < killDeadline {
-                        Thread.sleep(forTimeInterval: 0.05)
+                        Thread.sleep(forTimeInterval: 0.02)
                     }
                     if proc.isRunning {
                         kill(proc.processIdentifier, SIGKILL)
                     }
                 }
-                self?.clearProcessHandles(proc)
-                continuation.resume()
+                self.clearProcessHandles(proc)
+                stillWaiting.resume()
             }
         }
+        resolveReloadWaiters(with: .failure(CoreProcessError.commandFailed("pomelo-core stopped")))
         emitState(VpnState(status: .disconnected))
     }
 

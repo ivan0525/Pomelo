@@ -107,6 +107,7 @@ public final class PomeloAppState {
     public let adBlockRuleService: AdBlockRuleService
 
     @ObservationIgnored private var apiClient: MihomoAPIClient?
+    @ObservationIgnored private var apiClientSecret: String?
     @ObservationIgnored private var vpnStateTask: Task<Void, Never>?
     @ObservationIgnored private var trafficTask: Task<Void, Never>?
     @ObservationIgnored private var connectionsTask: Task<Void, Never>?
@@ -115,6 +116,15 @@ public final class PomeloAppState {
     @ObservationIgnored private var appearanceObserver: NSKeyValueObservation?
     @ObservationIgnored nonisolated(unsafe) private var systemThemeObserver: NSObjectProtocol?
     @ObservationIgnored private var seenAdBlockConnectionIDs: Set<String> = []
+    @ObservationIgnored private var profileSwitchGeneration: UInt64 = 0
+    @ObservationIgnored private var connectGeneration: UInt64 = 0
+    @ObservationIgnored private var previewCache: [String: CachedProfilePreview] = [:]
+
+    private struct CachedProfilePreview {
+        let fingerprint: String
+        let isEn: Bool
+        let preview: ParsedProxiesPreview
+    }
 
     deinit {
         if let systemThemeObserver {
@@ -250,21 +260,25 @@ public final class PomeloAppState {
         }
 
         if next.isConnected, let addr = next.controllerAddress {
-            if apiClient?.baseURL != MihomoAPIClient.normalizeBaseURL(addr) || !wasConnected {
+            let normalizedAddr = MihomoAPIClient.normalizeBaseURL(addr)
+            let nextSecret = next.controllerSecret ?? ""
+            if apiClient?.baseURL != normalizedAddr || apiClientSecret != nextSecret || !wasConnected {
                 let client = MihomoAPIClient(
                     baseURL: addr,
-                    secret: next.controllerSecret ?? ""
+                    secret: nextSecret
                 )
                 apiClient = client
+                apiClientSecret = nextSecret
                 startTelemetryStreams(client: client)
+                let expectedProfileId = activeProfileId
                 Task {
-                    await refreshProxiesFromCore()
-                    await refreshRulesAndProviders()
+                    await refreshProxiesAndRules(expectedProfileId: expectedProfileId)
                 }
             }
         } else if !next.isConnected && next.status != .connecting {
             stopTelemetryStreams()
             apiClient = nil
+            apiClientSecret = nil
             currentTraffic = TrafficSample()
             resetAdBlockSessionMetrics()
             if next.status == .error {
@@ -346,6 +360,9 @@ public final class PomeloAppState {
             return
         }
 
+        connectGeneration &+= 1
+        let myConnectGeneration = connectGeneration
+
         refreshTunAuthStatus()
         if settings.tunEnabled && !tunAuthStatus.isReady {
             tunAuthTriggeredByConnect = true
@@ -356,6 +373,7 @@ public final class PomeloAppState {
 
         let usePrivilegedHelper = settings.tunEnabled && tunAuthStatus == .authorized
         let homeDir = activeCoreHomeDirectory
+        let runtimeURL = activeRuntimeYamlURL
 
         var adBlockOpts: CoreAdBlockOptions? = nil
         if settings.adBlock.enabled {
@@ -375,6 +393,10 @@ public final class PomeloAppState {
             }
         }
 
+        guard myConnectGeneration == connectGeneration, activeProfileId == profile.id else {
+            return
+        }
+
         let port = CoreProcessManager.pickAvailablePort(preferred: 19090)
         let controllerAddr = "127.0.0.1:\(port)"
         let secret = CoreProcessManager.generateControllerSecret()
@@ -390,12 +412,18 @@ public final class PomeloAppState {
         do {
             try await coreManager.buildRuntimeYAML(
                 inputURL: URL(fileURLWithPath: profile.filePath),
-                outputURL: storage.runtimeYamlURL,
+                outputURL: runtimeURL,
                 options: runtimeOpts,
                 isEn: s.isEn
             )
         } catch {
-            showToast(error.localizedDescription, isError: true)
+            if myConnectGeneration == connectGeneration {
+                showToast(error.localizedDescription, isError: true)
+            }
+            return
+        }
+
+        guard myConnectGeneration == connectGeneration, activeProfileId == profile.id else {
             return
         }
 
@@ -405,12 +433,16 @@ public final class PomeloAppState {
 
         let result = await coreManager.start(
             homeDir: homeDir,
-            runtimeConfigURL: storage.runtimeYamlURL,
+            runtimeConfigURL: runtimeURL,
             controllerAddress: controllerAddr,
             controllerSecret: secret,
             systemProxyPort: settings.systemProxyEnabled ? settings.mixedPort : nil,
             usePrivilegedHelper: usePrivilegedHelper
         )
+
+        guard myConnectGeneration == connectGeneration else {
+            return
+        }
 
         if result.isConnected {
             showToast(s.connected)
@@ -420,6 +452,7 @@ public final class PomeloAppState {
     }
 
     public func disconnect() async {
+        connectGeneration &+= 1
         await coreManager.stop()
         await coreManager.clearStaleLoopbackSystemProxy()
         showToast(strings.stoppedStatus)
@@ -437,47 +470,121 @@ public final class PomeloAppState {
 
     // MARK: - Proxies & Latency
 
-    public func refreshPreviewFromActiveProfile() async {
-        guard let profile = activeProfile,
-              let content = storage.readProfileContent(profile) else {
+    private func fileFingerprint(for path: String) -> String? {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: path) else {
+            return nil
+        }
+        let size = (attrs[.size] as? NSNumber)?.int64Value ?? -1
+        let mtime = (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        return "\(size):\(mtime)"
+    }
+
+    private func cachedPreview(for profile: Profile) -> ParsedProxiesPreview? {
+        guard let entry = previewCache[profile.filePath],
+              entry.isEn == strings.isEn,
+              let fp = fileFingerprint(for: profile.filePath),
+              entry.fingerprint == fp else {
+            return nil
+        }
+        return entry.preview
+    }
+
+    private func storePreviewCache(for profile: Profile, preview: ParsedProxiesPreview) {
+        guard preview.valid, let fp = fileFingerprint(for: profile.filePath) else { return }
+        previewCache[profile.filePath] = CachedProfilePreview(
+            fingerprint: fp,
+            isEn: strings.isEn,
+            preview: preview
+        )
+    }
+
+    private func loadPreview(for profile: Profile) async -> ParsedProxiesPreview? {
+        if let hit = cachedPreview(for: profile) {
+            return hit
+        }
+        guard let content = storage.readProfileContent(profile) else {
+            previewCache.removeValue(forKey: profile.filePath)
+            return nil
+        }
+        guard let preview = try? await coreManager.inspectConfig(content: content, isEn: strings.isEn),
+              preview.valid else {
+            previewCache.removeValue(forKey: profile.filePath)
+            return nil
+        }
+        storePreviewCache(for: profile, preview: preview)
+        return preview
+    }
+
+    private func clearProxyAndRuleState() {
+        proxies = [:]
+        groupOrder = []
+        leafOrder = []
+        hasExplicitGroups = true
+        selectedGrouplessLeaf = nil
+        rules = []
+        ruleProviders = []
+    }
+
+    private func applyPreviewSnapshot(_ preview: ParsedProxiesPreview) {
+        hasExplicitGroups = preview.groupCount > 0
+        proxies = preview.proxies
+        groupOrder = preview.groupOrder
+        leafOrder = preview.leafOrder
+        if hasExplicitGroups {
+            selectedGrouplessLeaf = nil
+        } else if let selected = selectedGrouplessLeaf, leafOrder.contains(selected) {
+            selectedGrouplessLeaf = selected
+        } else {
+            selectedGrouplessLeaf = leafOrder.first
+        }
+    }
+
+    public func refreshPreviewFromActiveProfile(expectedGeneration: UInt64? = nil) async {
+        guard let profile = activeProfile else {
             if !vpnState.isConnected {
-                proxies = [:]
-                groupOrder = []
-                leafOrder = []
-                hasExplicitGroups = true
-                selectedGrouplessLeaf = nil
+                clearProxyAndRuleState()
             }
             return
         }
         guard !vpnState.isConnected else { return }
-        if let preview = try? await coreManager.inspectConfig(content: content, isEn: strings.isEn),
-           preview.valid {
-            hasExplicitGroups = preview.groupCount > 0
-            proxies = preview.proxies
-            groupOrder = preview.groupOrder
-            leafOrder = preview.leafOrder
-            if hasExplicitGroups {
-                selectedGrouplessLeaf = nil
-            } else if let selected = selectedGrouplessLeaf, leafOrder.contains(selected) {
-                selectedGrouplessLeaf = selected
-            } else {
-                selectedGrouplessLeaf = leafOrder.first
-            }
+        let targetId = profile.id
+        let preview = await loadPreview(for: profile)
+        if let expectedGeneration, expectedGeneration != profileSwitchGeneration {
+            return
+        }
+        guard !vpnState.isConnected, activeProfileId == targetId else { return }
+        if let preview {
+            applyPreviewSnapshot(preview)
+        } else {
+            clearProxyAndRuleState()
         }
     }
 
-    public func refreshProxiesFromCore() async {
+    private func refreshProxiesAndRules(expectedProfileId: String? = nil) async {
+        async let proxiesTask: Void = refreshProxiesFromCore(expectedProfileId: expectedProfileId)
+        async let rulesTask: Void = refreshRulesAndProviders(expectedProfileId: expectedProfileId)
+        _ = await (proxiesTask, rulesTask)
+    }
+
+    public func refreshProxiesFromCore(expectedProfileId: String? = nil) async {
         guard let apiClient else {
             await refreshPreviewFromActiveProfile()
             return
         }
+        let targetProfile = activeProfile
         do {
             let map = try await apiClient.getProxies()
+            if let expectedProfileId, activeProfileId != expectedProfileId {
+                return
+            }
+            guard self.apiClient === apiClient else { return }
+
             proxies = map
-            if let profile = activeProfile,
-               let content = storage.readProfileContent(profile),
-               let preview = try? await coreManager.inspectConfig(content: content, isEn: strings.isEn),
-               preview.valid {
+            if let profile = targetProfile,
+               let preview = await loadPreview(for: profile) {
+                if let expectedProfileId, activeProfileId != expectedProfileId {
+                    return
+                }
                 hasExplicitGroups = preview.groupCount > 0
                 leafOrder = preview.leafOrder
                 let matchedOrder = preview.groupOrder.filter { map[$0] != nil }
@@ -506,7 +613,9 @@ public final class PomeloAppState {
                    map[backingGroup]?.now != selected {
                     try? await apiClient.selectProxy(groupName: backingGroup, proxyName: selected)
                     let refreshed = try await apiClient.getProxies()
-                    proxies = refreshed
+                    if expectedProfileId == nil || activeProfileId == expectedProfileId {
+                        proxies = refreshed
+                    }
                 } else if let backingGroup = groupOrder.first,
                           let liveNow = proxies[backingGroup]?.now,
                           !liveNow.isEmpty {
@@ -514,7 +623,9 @@ public final class PomeloAppState {
                 }
             }
         } catch {
-            showToast(error.localizedDescription, isError: true)
+            if vpnState.isConnected && self.apiClient === apiClient {
+                showToast(error.localizedDescription, isError: true)
+            }
         }
     }
 
@@ -731,21 +842,23 @@ public final class PomeloAppState {
     // MARK: - Profiles
 
     public func importSubscriptionURL(url: String, customName: String?) async throws {
-        let (profile, _) = try await subscriptionService.importFromURL(
+        let (profile, preview) = try await subscriptionService.importFromURL(
             url: url,
             customName: customName,
             isEn: strings.isEn
         )
+        storePreviewCache(for: profile, preview: preview)
         try upsertAndSelectProfile(profile)
         showToast(strings.isEn ? "Imported \(profile.name)" : "已导入 \(profile.name)")
     }
 
     public func importLocalContent(name: String, content: String) async throws {
-        let (profile, _) = try await subscriptionService.importFromLocalContent(
+        let (profile, preview) = try await subscriptionService.importFromLocalContent(
             name: name,
             rawContent: content,
             isEn: strings.isEn
         )
+        storePreviewCache(for: profile, preview: preview)
         try upsertAndSelectProfile(profile)
         showToast(strings.isEn ? "Imported \(profile.name)" : "已导入 \(profile.name)")
     }
@@ -753,22 +866,19 @@ public final class PomeloAppState {
     public func updateProfile(_ profile: Profile) async {
         guard let url = profile.url, !url.isEmpty else { return }
         do {
-            let (updated, _) = try await subscriptionService.importFromURL(
+            let (updated, preview) = try await subscriptionService.importFromURL(
                 url: url,
                 customName: profile.name,
                 existingId: profile.id,
                 isEn: strings.isEn
             )
+            storePreviewCache(for: updated, preview: preview)
             if let idx = profiles.firstIndex(where: { $0.id == profile.id }) {
                 profiles[idx] = updated
                 try storage.saveProfiles(profiles)
             }
             if activeProfileId == profile.id {
-                if vpnState.isConnected {
-                    await restartIfConnected()
-                } else {
-                    await refreshPreviewFromActiveProfile()
-                }
+                await applyActiveProfileTransition(closeExistingConnections: settings.closeConnectionsOnSwitch)
             }
             showToast(strings.isEn ? "Updated \(profile.name)" : "已更新 \(profile.name)")
         } catch {
@@ -784,14 +894,10 @@ public final class PomeloAppState {
     }
 
     public func selectProfile(_ profile: Profile) async {
+        guard activeProfileId != profile.id || proxies.isEmpty else { return }
         activeProfileId = profile.id
-        selectedGrouplessLeaf = nil
         try? storage.saveActiveProfileId(profile.id)
-        if vpnState.isConnected {
-            await connect()
-        } else {
-            await refreshPreviewFromActiveProfile()
-        }
+        await applyActiveProfileTransition(closeExistingConnections: settings.closeConnectionsOnSwitch)
     }
 
     public func renameProfile(_ profile: Profile, newName: String) {
@@ -808,36 +914,62 @@ public final class PomeloAppState {
         }
         let contentToSave = (preview.convertedYaml?.isEmpty == false) ? preview.convertedYaml! : newContent
         _ = try storage.writeProfileFile(id: profile.id, content: contentToSave)
+        storePreviewCache(for: profile, preview: preview)
         if let idx = profiles.firstIndex(where: { $0.id == profile.id }) {
             profiles[idx].nodeCount = preview.nodeCount
             profiles[idx].updatedAt = Date()
             try? storage.saveProfiles(profiles)
         }
         if activeProfileId == profile.id {
-            if vpnState.isConnected {
-                await restartIfConnected()
-            } else {
-                await refreshPreviewFromActiveProfile()
-            }
+            await applyActiveProfileTransition(closeExistingConnections: settings.closeConnectionsOnSwitch)
         }
     }
 
     public func deleteProfile(_ profile: Profile) async {
+        let wasActive = (activeProfileId == profile.id)
+        previewCache.removeValue(forKey: profile.filePath)
         storage.deleteProfileFile(profile)
         profiles.removeAll { $0.id == profile.id }
         try? storage.saveProfiles(profiles)
-        if activeProfileId == profile.id {
+
+        let activeMissing = activeProfileId == nil || !profiles.contains(where: { $0.id == activeProfileId })
+        if wasActive || activeMissing {
             activeProfileId = profiles.first?.id
             try? storage.saveActiveProfileId(activeProfileId)
-            if vpnState.isConnected {
-                if activeProfileId != nil {
-                    await connect()
-                } else {
-                    await disconnect()
-                }
-            } else {
-                await refreshPreviewFromActiveProfile()
+            await applyActiveProfileTransition(closeExistingConnections: true)
+        }
+    }
+
+    private func applyActiveProfileTransition(closeExistingConnections: Bool) async {
+        profileSwitchGeneration &+= 1
+        let generation = profileSwitchGeneration
+        selectedGrouplessLeaf = nil
+
+        guard let profile = activeProfile else {
+            clearProxyAndRuleState()
+            if vpnState.isConnected || vpnState.isConnecting {
+                await disconnect()
             }
+            return
+        }
+
+        if let cached = cachedPreview(for: profile) {
+            applyPreviewSnapshot(cached)
+        } else {
+            proxies = [:]
+            groupOrder = []
+            leafOrder = []
+        }
+
+        if vpnState.isConnected {
+            await applyCoreConfigChange(
+                closeExistingConnections: closeExistingConnections,
+                expectedGeneration: generation
+            )
+        } else if vpnState.isConnecting {
+            await connect()
+        } else {
+            await refreshPreviewFromActiveProfile(expectedGeneration: generation)
         }
     }
 
@@ -852,11 +984,7 @@ public final class PomeloAppState {
         try storage.saveActiveProfileId(profile.id)
 
         Task {
-            if vpnState.isConnected {
-                await connect()
-            } else {
-                await refreshPreviewFromActiveProfile()
-            }
+            await applyActiveProfileTransition(closeExistingConnections: settings.closeConnectionsOnSwitch)
         }
     }
 
@@ -884,16 +1012,22 @@ public final class PomeloAppState {
         try? await apiClient.closeAllConnections()
     }
 
-    public func refreshRulesAndProviders() async {
+    public func refreshRulesAndProviders(expectedProfileId: String? = nil) async {
         guard let apiClient else { return }
         do {
             async let rulesTask = apiClient.getRules()
             async let providersTask = apiClient.getRuleProviders()
             let (r, p) = try await (rulesTask, providersTask)
+            if let expectedProfileId, activeProfileId != expectedProfileId {
+                return
+            }
+            guard self.apiClient === apiClient else { return }
             rules = r
             ruleProviders = p
         } catch {
-            showToast(error.localizedDescription, isError: true)
+            if vpnState.isConnected && self.apiClient === apiClient {
+                showToast(error.localizedDescription, isError: true)
+            }
         }
     }
 
@@ -1049,7 +1183,7 @@ public final class PomeloAppState {
         if let lan { settings.bypassLan = lan }
         if let cn { settings.bypassCn = cn }
         persistSettings()
-        await restartIfConnected()
+        await applyCoreConfigChange()
     }
 
     public func setMixedPort(_ port: Int) async {
@@ -1073,6 +1207,10 @@ public final class PomeloAppState {
 
     private var activeCoreHomeDirectory: URL {
         settings.tunEnabled ? storage.tunCoreHomeDirectory : storage.coreHomeDirectory
+    }
+
+    private var activeRuntimeYamlURL: URL {
+        activeCoreHomeDirectory.appendingPathComponent("runtime.yaml", isDirectory: false)
     }
 
     public static func isAdBlockConnection(_ item: ConnectionItem) -> Bool {
@@ -1131,10 +1269,12 @@ public final class PomeloAppState {
         }
     }
 
-    private func applyCoreConfigChange() async {
+    private func applyCoreConfigChange(
+        closeExistingConnections: Bool = false,
+        expectedGeneration: UInt64? = nil
+    ) async {
         guard vpnState.isConnected else { return }
         guard let profile = activeProfile,
-              let apiClient,
               let controllerAddr = vpnState.controllerAddress,
               let secret = vpnState.controllerSecret else {
             await restartIfConnected()
@@ -1142,10 +1282,15 @@ public final class PomeloAppState {
         }
 
         let homeDir = activeCoreHomeDirectory
+        let runtimeURL = activeRuntimeYamlURL
         var adBlockOpts: CoreAdBlockOptions? = nil
-        if settings.adBlock.enabled,
-           AdBlockRuleService.hasValidCache(homeDir: homeDir, preset: settings.adBlock.preset) {
-            adBlockOpts = CoreAdBlockOptions(config: settings.adBlock)
+        if settings.adBlock.enabled {
+            if !AdBlockRuleService.hasValidCache(homeDir: homeDir, preset: settings.adBlock.preset) {
+                try? await ensureAdBlockCache(preset: settings.adBlock.preset, forceRefresh: false)
+            }
+            if AdBlockRuleService.hasValidCache(homeDir: homeDir, preset: settings.adBlock.preset) {
+                adBlockOpts = CoreAdBlockOptions(config: settings.adBlock)
+            }
         }
 
         var runtimeOpts = CoreRuntimeOptions(
@@ -1158,16 +1303,51 @@ public final class PomeloAppState {
         do {
             try await coreManager.buildRuntimeYAML(
                 inputURL: URL(fileURLWithPath: profile.filePath),
-                outputURL: storage.runtimeYamlURL,
+                outputURL: runtimeURL,
                 options: runtimeOpts,
                 isEn: strings.isEn
             )
-            try await apiClient.reloadConfig(path: storage.runtimeYamlURL.path, force: true)
-            await refreshProxiesFromCore()
-            await refreshRulesAndProviders()
         } catch {
-            await restartIfConnected()
+            if expectedGeneration == nil || expectedGeneration == profileSwitchGeneration {
+                showToast(error.localizedDescription, isError: true)
+            }
+            return
         }
+
+        if let expectedGeneration, expectedGeneration != profileSwitchGeneration {
+            return
+        }
+
+        do {
+            try await coreManager.reloadConfig(configURL: runtimeURL)
+        } catch {
+            if let expectedGeneration, expectedGeneration != profileSwitchGeneration {
+                return
+            }
+            if !vpnState.isConnected {
+                await restartIfConnected()
+                return
+            }
+            if let apiClient {
+                do {
+                    try await apiClient.reloadConfig(path: runtimeURL.path, force: true)
+                } catch {
+                    showToast(error.localizedDescription, isError: true)
+                    return
+                }
+            } else {
+                showToast(error.localizedDescription, isError: true)
+                return
+            }
+        }
+
+        if let expectedGeneration, expectedGeneration != profileSwitchGeneration {
+            return
+        }
+        if closeExistingConnections, let apiClient {
+            try? await apiClient.closeAllConnections()
+        }
+        await refreshProxiesAndRules(expectedProfileId: profile.id)
     }
 
     public func setAdBlockEnabled(_ enabled: Bool) async {

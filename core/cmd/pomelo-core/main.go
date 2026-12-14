@@ -288,11 +288,11 @@ func cmdRun(args []string, stdin io.Reader) int {
 					emitEvent(coreEvent{Event: "sysproxy", Enabled: &enabled})
 				case "reload":
 					if strings.TrimSpace(cmd.Config) == "" {
-						emitEvent(coreEvent{Event: "error", Message: "reload command requires config path"})
+						emitEvent(coreEvent{Event: "reload_error", Message: "reload command requires config path"})
 						continue
 					}
 					if err := core.ReloadConfig(cmd.Config); err != nil {
-						emitEvent(coreEvent{Event: "error", Message: err.Error()})
+						emitEvent(coreEvent{Event: "reload_error", Message: err.Error()})
 						continue
 					}
 					emitEvent(coreEvent{Event: "reloaded"})

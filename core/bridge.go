@@ -95,6 +95,7 @@ func ReloadConfig(configPath string) error {
 	if err != nil {
 		return fmt.Errorf("parse config failed: %w", err)
 	}
+	constant.SetConfig(configPath)
 	executor.ApplyConfig(cfg, true)
 	return nil
 }
