@@ -69,6 +69,35 @@ private struct MainWindowRootView: View {
             .preferredColorScheme(appState.resolvedColorScheme)
             .environment(\.pomeloPalette, PomeloPalette.forScheme(appState.resolvedColorScheme))
             .frame(minWidth: 860, minHeight: 600)
+            .background(
+                PomeloWindowCaptureView { window in
+                    if let delegate = NSApp.delegate as? AppDelegate {
+                        delegate.registerMainWindow(window)
+                    }
+                }
+            )
+    }
+}
+
+struct PomeloWindowCaptureView: NSViewRepresentable {
+    let onWindow: @MainActor (NSWindow) -> Void
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView(frame: .zero)
+        DispatchQueue.main.async {
+            if let window = view.window {
+                onWindow(window)
+            }
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async {
+            if let window = nsView.window {
+                onWindow(window)
+            }
+        }
     }
 }
 
@@ -146,44 +175,86 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return true
     }
 
-    func reopenMainWindow() {
-        if NSApp.activationPolicy() != .regular {
+    func registerMainWindow(_ window: NSWindow) {
+        guard Self.isMainAppWindow(window) else { return }
+        let isNewWindow = mainWindow !== window
+        mainWindow = window
+        window.isReleasedWhenClosed = false
+        if window.delegate !== self {
+            window.delegate = self
+        }
+        if window.isMovableByWindowBackground {
+            window.isMovableByWindowBackground = false
+        }
+        if isNewWindow {
+            appState?.applyAppearance()
+            enforceWindowOverlayScrollbars()
+        }
+    }
+
+    func reopenMainWindow(
+        fromPopover popoverWindow: NSWindow? = nil,
+        openWindowFallback: (() -> Void)? = nil
+    ) {
+        let policyChanged = NSApp.activationPolicy() != .regular
+        if policyChanged {
             NSApp.setActivationPolicy(.regular)
         }
-        let presentWindow = { [weak self] in
+        if NSApp.isHidden {
+            NSApp.unhide(nil)
+        }
+
+        NSApp.activate()
+        if let popoverWindow, popoverWindow !== mainWindow {
+            popoverWindow.orderOut(nil)
+        }
+
+        let createdWindow: Bool
+        if resolveMainWindow() == nil {
+            openWindowFallback?()
+            createdWindow = true
+        } else {
+            createdWindow = false
+        }
+
+        let bringToFront = { [weak self] in
             guard let self else { return }
-            if let win = self.mainWindow ?? NSApp.windows.first(where: { $0.canBecomeMain && !($0 is NSPanel) }) {
-                if !win.isVisible {
-                    win.makeKeyAndOrderFront(nil)
-                } else {
-                    win.orderFrontRegardless()
-                }
-                NSApp.activate(ignoringOtherApps: true)
+            guard let win = self.resolveMainWindow() else { return }
+            self.registerMainWindow(win)
+            if win.isMiniaturized {
+                win.deminiaturize(nil)
+            }
+            NSApp.activate()
+            win.makeKeyAndOrderFront(nil)
+        }
+
+        bringToFront()
+        if policyChanged || createdWindow {
+            DispatchQueue.main.async {
+                bringToFront()
             }
         }
-        presentWindow()
-        DispatchQueue.main.async {
-            presentWindow()
+    }
+
+    private func resolveMainWindow() -> NSWindow? {
+        if let mainWindow, Self.isMainAppWindow(mainWindow) {
+            return mainWindow
         }
+        return NSApp.windows.first(where: Self.isMainAppWindow)
+    }
+
+    private static func isMainAppWindow(_ window: NSWindow) -> Bool {
+        if window.identifier?.rawValue == "main" {
+            return true
+        }
+        return window.canBecomeMain && !(window is NSPanel)
     }
 
     private func attachToMainWindowIfNeeded() {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            if let win = NSApp.windows.first(where: { $0.canBecomeMain && !($0 is NSPanel) }) {
-                let isNewWindow = self.mainWindow !== win
-                self.mainWindow = win
-                win.isReleasedWhenClosed = false
-                if win.delegate !== self {
-                    win.delegate = self
-                }
-                if win.isMovableByWindowBackground {
-                    win.isMovableByWindowBackground = false
-                }
-                if isNewWindow {
-                    self.appState?.applyAppearance()
-                    self.enforceWindowOverlayScrollbars()
-                }
+            if let win = self.resolveMainWindow() {
+                self.registerMainWindow(win)
             }
         }
     }

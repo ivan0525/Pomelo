@@ -3,7 +3,10 @@ import PomeloCoreKit
 import SwiftUI
 
 public struct MenuBarPopoverView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openWindow) private var openWindow
     @Bindable var appState: PomeloAppState
+    @State private var popoverWindow: NSWindow?
 
     public init(appState: PomeloAppState) {
         self.appState = appState
@@ -104,16 +107,15 @@ public struct MenuBarPopoverView: View {
             HStack {
                 Button {
                     if let delegate = NSApp.delegate as? AppDelegate {
-                        delegate.reopenMainWindow()
+                        delegate.reopenMainWindow(
+                            fromPopover: popoverWindow,
+                            openWindowFallback: { openWindow(id: "main") }
+                        )
                     } else {
-                        if NSApp.activationPolicy() != .regular {
-                            NSApp.setActivationPolicy(.regular)
-                        }
-                        if let win = NSApp.windows.first(where: { $0.canBecomeMain && !($0 is NSPanel) }) {
-                            win.makeKeyAndOrderFront(nil)
-                        }
-                        NSApp.activate(ignoringOtherApps: true)
+                        openWindow(id: "main")
+                        NSApp.activate()
                     }
+                    dismiss()
                 } label: {
                     Label(s.openMainWindow, systemImage: "macwindow")
                         .font(.caption.weight(.semibold))
@@ -135,5 +137,12 @@ public struct MenuBarPopoverView: View {
         .frame(width: 320)
         .preferredColorScheme(appState.resolvedColorScheme)
         .environment(\.pomeloPalette, palette)
+        .background(
+            PomeloWindowCaptureView { window in
+                if popoverWindow !== window {
+                    popoverWindow = window
+                }
+            }
+        )
     }
 }
