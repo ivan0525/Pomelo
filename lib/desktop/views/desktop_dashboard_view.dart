@@ -595,21 +595,30 @@ class _DesktopSparklineCard extends StatelessWidget {
             children: [
               Icon(icon, size: 16, color: accent),
               const SizedBox(width: 6),
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: p.textSecondary,
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: p.textSecondary,
+                  ),
                 ),
               ),
-              const Spacer(),
-              Text(
-                '$sessionPrefix ${formatBytes(sessionTotal)}',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                  color: p.textMuted,
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  '$sessionPrefix ${formatBytes(sessionTotal)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: p.textMuted,
+                  ),
                 ),
               ),
             ],

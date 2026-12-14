@@ -144,6 +144,32 @@ void main() {
   );
 
   testWidgets(
+    'DesktopShell renders English Light mode cleanly at 800x600 without overflow',
+    (WidgetTester tester) async {
+      await _pumpDesktopShell(
+        tester,
+        size: const Size(800, 600),
+        settings: const AppSettings(locale: AppLocalePreference.en),
+        themeMode: ThemeMode.light,
+      );
+
+      for (final label in [
+        'Proxies',
+        'Profiles',
+        'Connections',
+        'Logs',
+        'Rules',
+        'Settings',
+      ]) {
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      expect(find.text('NETWORK & ROUTING'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'DesktopShell disposes cleanly while inspecting telemetry on Logs tab',
     (WidgetTester tester) async {
       await _pumpDesktopShell(

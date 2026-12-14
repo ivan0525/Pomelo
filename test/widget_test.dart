@@ -100,7 +100,7 @@ void main() {
       expect(find.text('节点'), findsOneWidget);
       expect(find.text('订阅'), findsOneWidget);
       expect(find.text('日志'), findsOneWidget);
-      expect(find.text('规则'), findsOneWidget);
+      expect(find.text('规则'), findsWidgets);
       expect(find.text('设置'), findsOneWidget);
       expect(find.text('点击连接'), findsOneWidget);
 

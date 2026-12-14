@@ -664,8 +664,10 @@ class _DesktopProfilesViewState extends ConsumerState<DesktopProfilesView> {
               icon: Icons.note_add_outlined,
               title: s.noProfilesEmptyTitle,
               description: s.noProfilesEmptySubtitle,
-              action: Row(
-                mainAxisSize: MainAxisSize.min,
+              action: Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 10,
+                runSpacing: 8,
                 children: [
                   DesktopGlassButton(
                     prominent: true,
@@ -673,7 +675,6 @@ class _DesktopProfilesViewState extends ConsumerState<DesktopProfilesView> {
                         DesktopProfilesView.openImportUrlDialog(context, ref),
                     child: Text(s.desktopImportFromUrl),
                   ),
-                  const SizedBox(width: 10),
                   DesktopGlassButton(
                     onPressed: () => _importLocalFile(s),
                     child: Text(s.desktopImportLocalFile),

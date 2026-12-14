@@ -448,7 +448,10 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
+                                Wrap(
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 8,
+                                  runSpacing: 4,
                                   children: [
                                     Text(
                                       s.tunTitle,
@@ -458,7 +461,6 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                                         color: p.textPrimary,
                                       ),
                                     ),
-                                    const SizedBox(width: 8),
                                     Container(
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 7,
@@ -716,15 +718,19 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                       padding: const EdgeInsets.all(16),
                       child: Row(
                         children: [
-                          Text(
-                            s.dnsModeLabel,
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: p.textPrimary,
+                          Expanded(
+                            child: Text(
+                              s.dnsModeLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: p.textPrimary,
+                              ),
                             ),
                           ),
-                          const Spacer(),
+                          const SizedBox(width: 12),
                           SizedBox(
                             width: 210,
                             child: DesktopSegmentedControl<DnsEnhancedMode>(
@@ -803,29 +809,38 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                       padding: const EdgeInsets.all(16),
                       child: Row(
                         children: [
-                          Text(
-                            s.delayUrlTitle,
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: p.textPrimary,
-                            ),
-                          ),
-                          const Spacer(),
-                          SizedBox(
-                            width: 280,
-                            height: 34,
-                            child: TextField(
-                              controller: _delayUrlCtrl,
+                          Expanded(
+                            child: Text(
+                              s.delayUrlTitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 12.5,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
                                 color: p.textPrimary,
                               ),
-                              decoration: _inlineFieldDecoration(
-                                p,
-                                'http://www.gstatic.com/generate_204',
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Flexible(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                maxWidth: 260,
+                                minHeight: 34,
+                                maxHeight: 34,
                               ),
-                              onSubmitted: (_) => _commitDelayUrl(s),
+                              child: TextField(
+                                controller: _delayUrlCtrl,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: p.textPrimary,
+                                ),
+                                decoration: _inlineFieldDecoration(
+                                  p,
+                                  'http://www.gstatic.com/generate_204',
+                                ),
+                                onSubmitted: (_) => _commitDelayUrl(s),
+                              ),
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -1099,32 +1114,35 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                     ),
                     Row(
                       children: [
-                        _linkText(
-                          p,
-                          'GitHub (ivan0525/Pomelo)',
-                          () => ref
-                              .read(vpnBridgeProvider)
-                              .openExternalUrl(
-                                'https://github.com/ivan0525/Pomelo',
+                        Expanded(
+                          child: Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 4,
+                            children: [
+                              _linkText(
+                                p,
+                                'GitHub (ivan0525/Pomelo)',
+                                () => ref
+                                    .read(vpnBridgeProvider)
+                                    .openExternalUrl(
+                                      'https://github.com/ivan0525/Pomelo',
+                                    ),
                               ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: Text(
-                            '·',
-                            style: TextStyle(color: p.textMuted),
+                              Text('·', style: TextStyle(color: p.textMuted)),
+                              _linkText(
+                                p,
+                                s.privacyPolicyTitle,
+                                () => ref
+                                    .read(vpnBridgeProvider)
+                                    .openExternalUrl(
+                                      'https://ivan0525.github.io/Pomelo/privacy.html',
+                                    ),
+                              ),
+                            ],
                           ),
                         ),
-                        _linkText(
-                          p,
-                          s.privacyPolicyTitle,
-                          () => ref
-                              .read(vpnBridgeProvider)
-                              .openExternalUrl(
-                                'https://ivan0525.github.io/Pomelo/privacy.html',
-                              ),
-                        ),
-                        const Spacer(),
+                        const SizedBox(width: 8),
                         Text(
                           'GPL-3.0',
                           style: TextStyle(
