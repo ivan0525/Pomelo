@@ -19,16 +19,13 @@
             </gradient>
         </aapt:attr>
     </path>
-    <!-- Inner cream circle -->
     <path
         android:fillColor="#FFFDF7"
-        android:pathData="M48,25 A23,23 0 1,1 47.99,25 Z" />
-    <!-- Mint leaf -->
+        android:pathData="M48,29.1 A23,23 0 1,1 47.99,29.1 Z" />
     <path
         android:fillColor="#5BB98C"
-        android:pathData="M48,26 C48,19 56,15 62,18 C60,24 54,27 48,26 Z" />
-    <!-- Bolt -->
+        android:pathData="M48,30.0 C48,22.9 56.0,19.4 61.3,22.0 C59.5,28.2 53.3,30.9 48,30.0 Z" />
     <path
         android:fillColor="#2D2A24"
-        android:pathData="M51,35 L40,49.5 L47.5,49.5 L45,61 L56,46.5 L48.5,46.5 Z" />
+        android:pathData="M50.83,38.83 L39.86,53.43 L47.47,53.43 L45.17,65.37 L56.14,50.77 L48.53,50.77 Z" />
 </vector>
