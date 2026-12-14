@@ -1,9 +1,12 @@
 #include "desktop_bridge.h"
 
 #include <commdlg.h>
+#include <dwmapi.h>
 #include <flutter_windows.h>
 #include <shellapi.h>
 #include <winver.h>
+
+constexpr DWORD kDwmwaUseImmersiveDarkMode = 20;
 
 #include <flutter/standard_method_codec.h>
 
@@ -278,6 +281,7 @@ DesktopBridge::DesktopBridge(HWND hwnd, flutter::BinaryMessenger* messenger)
     ::ChangeWindowMessageFilterEx(hwnd_, graceful_quit_msg_, MSGFLT_ALLOW,
                                   nullptr);
   }
+  is_maximized_ = hwnd_ != nullptr && ::IsZoomed(hwnd_) != FALSE;
   CreateTrayIcon();
 }
 
@@ -433,6 +437,20 @@ bool DesktopBridge::HandleWindowMessage(HWND hwnd, UINT message, WPARAM wparam,
     return true;
   }
   switch (message) {
+    case WM_SIZE: {
+      if (wparam == SIZE_MAXIMIZED || wparam == SIZE_RESTORED) {
+        const bool now_maximized = ::IsZoomed(hwnd) != FALSE;
+        if (now_maximized != is_maximized_) {
+          is_maximized_ = now_maximized;
+          if (channel_) {
+            channel_->InvokeMethod(
+                "onWindowMaximizedChanged",
+                std::make_unique<flutter::EncodableValue>(now_maximized));
+          }
+        }
+      }
+      break;
+    }
     case WM_POMELO_TRAY: {
       UINT event = LOWORD(lparam);
       if (event == WM_LBUTTONUP || event == WM_LBUTTONDBLCLK ||
@@ -740,6 +758,61 @@ void DesktopBridge::HandleMethodCall(
     map[flutter::EncodableValue("versionCode")] =
         flutter::EncodableValue(build);
     result->Success(flutter::EncodableValue(map));
+    return;
+  }
+
+  if (method == "startWindowDrag") {
+    result->Success(flutter::EncodableValue(true));
+    if (hwnd_ != nullptr) {
+      ::ReleaseCapture();
+      ::SendMessageW(hwnd_, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+    }
+    return;
+  }
+
+  if (method == "minimizeWindow") {
+    if (hwnd_ != nullptr) {
+      ::ShowWindow(hwnd_, SW_MINIMIZE);
+    }
+    result->Success(flutter::EncodableValue(true));
+    return;
+  }
+
+  if (method == "toggleMaximizeWindow") {
+    bool now_max = false;
+    if (hwnd_ != nullptr) {
+      ::ShowWindow(hwnd_, ::IsZoomed(hwnd_) ? SW_RESTORE : SW_MAXIMIZE);
+      now_max = ::IsZoomed(hwnd_) != FALSE;
+      is_maximized_ = now_max;
+    }
+    result->Success(flutter::EncodableValue(now_max));
+    return;
+  }
+
+  if (method == "closeWindow") {
+    if (hwnd_ != nullptr) {
+      ::PostMessageW(hwnd_, WM_CLOSE, 0, 0);
+    }
+    result->Success(flutter::EncodableValue(true));
+    return;
+  }
+
+  if (method == "isWindowMaximized") {
+    const bool now_max = hwnd_ != nullptr && ::IsZoomed(hwnd_) != FALSE;
+    is_maximized_ = now_max;
+    result->Success(flutter::EncodableValue(now_max));
+    return;
+  }
+
+  if (method == "setWindowTheme") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    const bool is_dark = args ? ReadBoolArg(*args, "dark", false) : false;
+    if (hwnd_ != nullptr) {
+      BOOL dark_mode = is_dark ? TRUE : FALSE;
+      ::DwmSetWindowAttribute(hwnd_, kDwmwaUseImmersiveDarkMode,
+                              &dark_mode, sizeof(dark_mode));
+    }
+    result->Success(flutter::EncodableValue(true));
     return;
   }
 

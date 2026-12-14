@@ -1,9 +1,11 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pomelo/core/models/settings_models.dart';
+import 'package:pomelo/desktop/desktop_components.dart';
 import 'package:pomelo/desktop/views/desktop_settings_view.dart';
 import 'package:pomelo/pages/desktop_shell.dart';
 import 'package:pomelo/state/pomelo_providers.dart';
@@ -27,13 +29,21 @@ Future<void> _pumpDesktopShell(
     'pomelo.settings.v1': jsonEncode(settings.toJson()),
   });
   final prefs = await SharedPreferences.getInstance();
+  final isZh = settings.locale == AppLocalePreference.zh;
 
   await tester.pumpWidget(
     ProviderScope(
       overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
       child: MaterialApp(
-        theme: PomeloTheme.build(Brightness.light),
-        darkTheme: PomeloTheme.build(Brightness.dark),
+        locale: isZh ? const Locale('zh', 'CN') : const Locale('en', 'US'),
+        supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        theme: PomeloTheme.build(Brightness.light, isChinese: isZh),
+        darkTheme: PomeloTheme.build(Brightness.dark, isChinese: isZh),
         themeMode: themeMode,
         home: DesktopShell(onDeepLinkReceived: (_) {}),
       ),
@@ -134,7 +144,7 @@ void main() {
       expect(find.text('点击连接'), findsOneWidget);
 
       for (final label in ['节点', '订阅', '日志', '规则', '设置']) {
-        await tester.tap(find.text(label));
+        await tester.tap(find.text(label).first);
         await tester.pumpAndSettle();
       }
 
@@ -184,6 +194,67 @@ void main() {
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'DesktopShell Chinese UI uses immersive caption tooltips, custom popovers, and toggle pill instead of Checkbox',
+    (WidgetTester tester) async {
+      await _pumpDesktopShell(
+        tester,
+        size: const Size(1080, 720),
+        settings: const AppSettings(locale: AppLocalePreference.zh),
+        themeMode: ThemeMode.light,
+      );
+
+      // Immersive titlebar caption tooltips are localized
+      expect(find.byTooltip('最小化'), findsOneWidget);
+      expect(find.byTooltip('最大化'), findsOneWidget);
+      expect(find.byTooltip('关闭'), findsOneWidget);
+
+      // Mode capsule displays Chinese without appended English "Rule"
+      expect(find.text('规则 Rule'), findsNothing);
+
+      // Logs tab: DesktopSelect & DesktopTogglePill, zero Material Checkbox/DropdownButton
+      await tester.tap(find.text('日志'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Checkbox), findsNothing);
+      expect(find.byType(DropdownButton<String>), findsNothing);
+      expect(find.byType(DesktopTogglePill), findsOneWidget);
+      expect(find.text('全部'), findsOneWidget);
+
+      await tester.tap(find.text('全部'));
+      await tester.pumpAndSettle();
+      expect(find.text('WARNING'), findsOneWidget);
+      await tester.tap(find.text('WARNING'));
+      await tester.pumpAndSettle();
+      expect(find.text('WARNING'), findsOneWidget);
+
+      // Toggle auto-scroll pill
+      await tester.tap(find.text('自动滚动'));
+      await tester.pumpAndSettle();
+
+      // Profiles tab: DesktopMenuButton instead of PopupMenuButton ("Show menu")
+      await tester.tap(find.text('订阅'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Show menu'), findsNothing);
+      await tester.tap(find.text('导入订阅'));
+      await tester.pumpAndSettle();
+      expect(find.text('从链接导入'), findsWidgets);
+      expect(find.text('导入本地文件'), findsWidgets);
+      expect(find.text('粘贴节点/YAML'), findsOneWidget);
+      // Dismiss popover
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      // Settings tab: DesktopSelect without stray arrow glyph
+      await tester.tap(find.text('设置'));
+      await tester.pumpAndSettle();
+      expect(find.text('跟随系统 ▾'), findsNothing);
+      expect(find.text('本地混合代理端口'), findsOneWidget);
+      expect(find.byType(DesktopSelect<ThemePreference>), findsOneWidget);
+      expect(find.byType(DesktopSelect<AppLocalePreference>), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

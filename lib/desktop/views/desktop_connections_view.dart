@@ -113,6 +113,7 @@ class _DesktopConnectionsViewState
                 child: DesktopSearchCapsule(
                   controller: _searchCtrl,
                   hintText: s.filterConnHint,
+                  clearTooltip: s.desktopClearSearchTooltip,
                   onChanged: (v) => setState(() => _searchQuery = v),
                 ),
               ),
@@ -171,6 +172,7 @@ class _DesktopConnectionsViewState
               _ConnectionRowCard(
                 item: item,
                 allowLabel: s.adBlockAllowBtn,
+                closeTooltip: s.desktopCloseConnectionTooltip,
                 onAllow:
                     (PomeloController.isAdBlockConnection(item) &&
                         item.metadata.host.isNotEmpty &&
@@ -216,7 +218,7 @@ class _DesktopConnectionsViewState
           Text(
             label,
             style: TextStyle(
-              fontSize: 11.5,
+              fontSize: 12,
               fontWeight: FontWeight.w500,
               color: p.textSecondary,
             ),
@@ -241,12 +243,14 @@ class _ConnectionRowCard extends StatelessWidget {
   const _ConnectionRowCard({
     required this.item,
     required this.allowLabel,
+    required this.closeTooltip,
     required this.onAllow,
     required this.onClose,
   });
 
   final ConnectionItem item;
   final String allowLabel;
+  final String closeTooltip;
   final VoidCallback? onAllow;
   final VoidCallback onClose;
 
@@ -270,7 +274,7 @@ class _ConnectionRowCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 14,
                           fontWeight: FontWeight.w600,
                           color: p.textPrimary,
                         ),
@@ -289,7 +293,7 @@ class _ConnectionRowCard extends StatelessWidget {
                       child: Text(
                         '${item.metadata.network.toUpperCase()} · ${item.metadata.type}',
                         style: TextStyle(
-                          fontSize: 10.5,
+                          fontSize: 11,
                           fontWeight: FontWeight.w600,
                           color: p.textSecondary,
                         ),
@@ -319,7 +323,7 @@ class _ConnectionRowCard extends StatelessWidget {
                           '· ${item.displayRule}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 11.5, color: p.textMuted),
+                          style: TextStyle(fontSize: 12, color: p.textMuted),
                         ),
                       ),
                     ],
@@ -378,21 +382,13 @@ class _ConnectionRowCard extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(width: 10),
-          MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              onTap: onClose,
-              child: Container(
-                width: 24,
-                height: 24,
-                decoration: BoxDecoration(
-                  color: p.bgCardSoft,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(Icons.close_rounded, size: 13, color: p.textMuted),
-              ),
-            ),
+          const SizedBox(width: 8),
+          DesktopIconButton(
+            icon: Icons.close_rounded,
+            size: 26,
+            iconSize: 14,
+            tooltip: closeTooltip,
+            onPressed: onClose,
           ),
         ],
       ),

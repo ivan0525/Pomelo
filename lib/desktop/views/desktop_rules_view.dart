@@ -125,6 +125,7 @@ class _DesktopRulesViewState extends ConsumerState<DesktopRulesView> {
                 child: DesktopSearchCapsule(
                   controller: _searchCtrl,
                   hintText: s.searchRulesHint,
+                  clearTooltip: s.desktopClearSearchTooltip,
                   onChanged: (v) => setState(() => _searchQuery = v),
                 ),
               ),
@@ -164,7 +165,8 @@ class _DesktopRulesViewState extends ConsumerState<DesktopRulesView> {
               ),
               const SizedBox(width: 8),
               DesktopGlassButton(
-                padding: const EdgeInsets.all(9),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+                tooltip: s.desktopRefreshTooltip,
                 onPressed: (!runtime.isConnected || _loading)
                     ? null
                     : _refresh,
@@ -193,7 +195,7 @@ class _DesktopRulesViewState extends ConsumerState<DesktopRulesView> {
               Text(
                 s.ruleProvidersTab.toUpperCase(),
                 style: TextStyle(
-                  fontSize: 11.5,
+                  fontSize: 12,
                   fontWeight: FontWeight.w700,
                   color: p.textSecondary,
                 ),
@@ -233,7 +235,11 @@ class _DesktopRulesViewState extends ConsumerState<DesktopRulesView> {
                         ),
                       ),
                       DesktopGlassButton(
-                        padding: const EdgeInsets.all(8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 7,
+                        ),
+                        tooltip: s.desktopRefreshProviderTooltip,
                         onPressed: () async {
                           final msg = await controller.refreshRuleProvider(
                             prov.name,
@@ -255,7 +261,7 @@ class _DesktopRulesViewState extends ConsumerState<DesktopRulesView> {
                 Text(
                   s.activeRulesTab.toUpperCase(),
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
                     color: p.textSecondary,
                   ),
@@ -264,7 +270,7 @@ class _DesktopRulesViewState extends ConsumerState<DesktopRulesView> {
                 Text(
                   '${filteredRules.length} ${s.desktopRulesCountUnit}',
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 12,
                     fontFeatures: const [FontFeature.tabularFigures()],
                     color: p.textMuted,
                   ),
@@ -299,7 +305,7 @@ class _DesktopRulesViewState extends ConsumerState<DesktopRulesView> {
                         child: Text(
                           rule.type,
                           style: TextStyle(
-                            fontSize: 10.5,
+                            fontSize: 11,
                             fontWeight: FontWeight.w700,
                             color: p.accentBlue,
                           ),
@@ -312,8 +318,9 @@ class _DesktopRulesViewState extends ConsumerState<DesktopRulesView> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 12.5,
-                            fontFamily: 'Consolas',
+                            fontSize: 12,
+                            fontFamily: DesktopPalette.monoFontFamily,
+                            fontFamilyFallback: DesktopPalette.monoFontFallback,
                             color: p.textPrimary,
                           ),
                         ),
@@ -331,7 +338,7 @@ class _DesktopRulesViewState extends ConsumerState<DesktopRulesView> {
                         child: Text(
                           s.localizeGroupName(rule.proxy),
                           style: TextStyle(
-                            fontSize: 11.5,
+                            fontSize: 12,
                             fontWeight: FontWeight.w700,
                             color: p.accentPrimary,
                           ),

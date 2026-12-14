@@ -768,6 +768,46 @@ class AppStrings {
   String get desktopThemeSystem => isEn ? 'System' : '跟随系统';
   String get desktopThemeLight => isEn ? 'Light' : '浅色';
   String get desktopThemeDark => isEn ? 'Dark' : '深色';
+  String get desktopSearchLogsHint =>
+      isEn ? 'Filter logs...' : '筛选日志内容...';
+  String get desktopMoreActions => isEn ? 'More Actions' : '更多操作';
+  String get desktopRefreshTooltip => isEn ? 'Refresh' : '刷新';
+  String get desktopClearSearchTooltip => isEn ? 'Clear search' : '清空搜索';
+  String get desktopCloseConnectionTooltip =>
+      isEn ? 'Close connection' : '断开此连接';
+  String get desktopRefreshProviderTooltip =>
+      isEn ? 'Refresh rule-provider' : '刷新规则集';
+  String get windowMinimizeTooltip => isEn ? 'Minimize' : '最小化';
+  String get windowMaximizeTooltip => isEn ? 'Maximize' : '最大化';
+  String get windowRestoreTooltip => isEn ? 'Restore' : '还原';
+  String get windowCloseTooltip => isEn ? 'Close' : '关闭';
+  String get desktopCoreVersionPrefix => isEn ? 'Core' : '内核';
+  String get desktopMixedPortTitle =>
+      isEn ? 'Local Mixed Proxy Port' : '本地混合代理端口';
+  String get desktopSnifferTitle => isEn ? 'Domain Sniffer' : '域名嗅探';
+  String get desktopUnifiedDelayTitle =>
+      isEn ? 'Unified Delay' : '统一延迟测速';
+  String get desktopGeoAutoUpdateTitle =>
+      isEn ? 'Auto-Update Geo & Rule-Sets' : '自动更新规则集';
+  String desktopLogLevelLabel(String level) {
+    switch (level.toLowerCase()) {
+      case 'all':
+        return isEn ? 'All' : '全部';
+      case 'debug':
+        return 'DEBUG';
+      case 'info':
+        return 'INFO';
+      case 'warning':
+        return 'WARNING';
+      case 'error':
+        return 'ERROR';
+      default:
+        return level.toUpperCase();
+    }
+  }
+  String get desktopNoProfilesSubtitle => isEn
+      ? 'Click Import to add a subscription URL, local YAML, or paste share links'
+      : '点击右上角「导入订阅」添加订阅链接、本地 YAML 或粘贴节点分享链接';
   String get privacyPolicyTitle => isEn ? 'Privacy Policy' : '隐私政策';
 
   /// Translates common Clash / ACL4SSR strategy group names for display when English UI is active,

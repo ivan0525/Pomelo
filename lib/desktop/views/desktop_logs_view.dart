@@ -93,73 +93,38 @@ class _DesktopLogsViewState extends ConsumerState<DesktopLogsView> {
               Expanded(
                 child: DesktopSearchCapsule(
                   controller: _searchCtrl,
-                  hintText: s.filterConnHint,
+                  hintText: s.desktopSearchLogsHint,
+                  clearTooltip: s.desktopClearSearchTooltip,
                   onChanged: (v) => setState(() => _searchQuery = v),
                 ),
               ),
-              const SizedBox(width: 8),
-              Container(
-                height: 36,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(
-                  color: p.bgCard,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: p.borderSubtle, width: 0.85),
-                ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    value: _selectedLevel,
-                    isDense: true,
-                    dropdownColor: p.isDark
-                        ? const Color(0xFF24262C)
-                        : Colors.white,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: p.textPrimary,
-                    ),
-                    items: _levels
-                        .map(
-                          (lvl) => DropdownMenuItem(
-                            value: lvl,
-                            child: Text(lvl.toUpperCase()),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) setState(() => _selectedLevel = v);
-                    },
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: GestureDetector(
-                  onTap: () => setState(() => _autoScroll = !_autoScroll),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Checkbox(
-                        value: _autoScroll,
-                        activeColor: p.accentPrimary,
-                        visualDensity: VisualDensity.compact,
-                        onChanged: (v) =>
-                            setState(() => _autoScroll = v ?? true),
+              const SizedBox(width: 6),
+              DesktopSelect<String>(
+                value: _selectedLevel,
+                borderRadius: 999,
+                minMenuWidth: 124,
+                items: _levels
+                    .map(
+                      (lvl) => DesktopMenuOption<String>(
+                        value: lvl,
+                        label: s.desktopLogLevelLabel(lvl),
                       ),
-                      Text(
-                        s.desktopAutoScroll,
-                        style: TextStyle(fontSize: 12, color: p.textSecondary),
-                      ),
-                    ],
-                  ),
-                ),
+                    )
+                    .toList(),
+                onChanged: (v) => setState(() => _selectedLevel = v),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
+              DesktopTogglePill(
+                value: _autoScroll,
+                icon: Icons.vertical_align_bottom_rounded,
+                label: s.desktopAutoScroll,
+                onChanged: (v) => setState(() => _autoScroll = v),
+              ),
+              const SizedBox(width: 6),
               DesktopGlassButton(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 7,
+                  horizontal: 10,
+                  vertical: 6,
                 ),
                 onPressed: () {
                   setState(() {
@@ -186,7 +151,7 @@ class _DesktopLogsViewState extends ConsumerState<DesktopLogsView> {
               ),
               const SizedBox(width: 6),
               DesktopGlassButton(
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
                 tooltip: s.desktopCopyAll,
                 onPressed: () {
                   final text = visible
@@ -199,7 +164,7 @@ class _DesktopLogsViewState extends ConsumerState<DesktopLogsView> {
               ),
               const SizedBox(width: 6),
               DesktopGlassButton(
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
                 tooltip: s.clearLogsBtn,
                 onPressed: () {
                   ref.read(pomeloControllerProvider.notifier).clearLogs();
@@ -243,8 +208,11 @@ class _DesktopLogsViewState extends ConsumerState<DesktopLogsView> {
                                     Text(
                                       _formatTime(entry.timestamp),
                                       style: TextStyle(
-                                        fontSize: 11.5,
-                                        fontFamily: 'Consolas',
+                                        fontSize: 12,
+                                        fontFamily:
+                                            DesktopPalette.monoFontFamily,
+                                        fontFamilyFallback:
+                                            DesktopPalette.monoFontFallback,
                                         color: p.textMuted,
                                       ),
                                     ),
@@ -252,7 +220,7 @@ class _DesktopLogsViewState extends ConsumerState<DesktopLogsView> {
                                     Container(
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 6,
-                                        vertical: 1.5,
+                                        vertical: 2,
                                       ),
                                       decoration: BoxDecoration(
                                         color: color.withValues(alpha: 0.16),
@@ -265,7 +233,10 @@ class _DesktopLogsViewState extends ConsumerState<DesktopLogsView> {
                                         style: TextStyle(
                                           fontSize: 10,
                                           fontWeight: FontWeight.w700,
-                                          fontFamily: 'Consolas',
+                                          fontFamily:
+                                              DesktopPalette.monoFontFamily,
+                                          fontFamilyFallback:
+                                              DesktopPalette.monoFontFallback,
                                           color: color,
                                         ),
                                       ),
@@ -276,7 +247,11 @@ class _DesktopLogsViewState extends ConsumerState<DesktopLogsView> {
                                         entry.payload,
                                         style: TextStyle(
                                           fontSize: 12,
-                                          fontFamily: 'Consolas',
+                                          height: 1.45,
+                                          fontFamily:
+                                              DesktopPalette.monoFontFamily,
+                                          fontFamilyFallback:
+                                              DesktopPalette.monoFontFallback,
                                           color: p.textPrimary,
                                         ),
                                       ),

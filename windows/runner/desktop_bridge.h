@@ -76,6 +76,7 @@ class DesktopBridge {
   bool tray_created_ = false;
   bool minimize_to_tray_ = true;
   bool quitting_ = false;
+  bool is_maximized_ = false;
 
   std::string pending_deep_link_;
 

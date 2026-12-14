@@ -411,7 +411,7 @@ class _DesktopDashboardViewState extends ConsumerState<DesktopDashboardView>
                                       child: Text(
                                         leafNode.shortProtocolTag,
                                         style: TextStyle(
-                                          fontSize: 10.5,
+                                          fontSize: 11,
                                           fontWeight: FontWeight.w700,
                                           color: colors.fg,
                                         ),

@@ -13,11 +13,13 @@ class DesktopBridge {
   Future<void> Function(String action)? _trayActionHandler;
   Future<void> Function()? _quitRequestedHandler;
   void Function(String uri)? _deepLinkHandler;
+  void Function(bool isMaximized)? _windowMaximizedHandler;
 
   void _syncHandler() {
     if (_trayActionHandler == null &&
         _quitRequestedHandler == null &&
-        _deepLinkHandler == null) {
+        _deepLinkHandler == null &&
+        _windowMaximizedHandler == null) {
       _channel.setMethodCallHandler(null);
       return;
     }
@@ -38,6 +40,12 @@ class DesktopBridge {
             _deepLinkHandler?.call(uri);
           }
           break;
+        case 'onWindowMaximizedChanged':
+          final maximized = call.arguments as bool?;
+          if (maximized != null) {
+            _windowMaximizedHandler?.call(maximized);
+          }
+          break;
       }
     });
   }
@@ -46,10 +54,12 @@ class DesktopBridge {
     Future<void> Function(String action)? onTrayAction,
     Future<void> Function()? onQuitRequested,
     void Function(String uri)? onDeepLinkReceived,
+    void Function(bool isMaximized)? onWindowMaximizedChanged,
   }) {
     _trayActionHandler = onTrayAction;
     _quitRequestedHandler = onQuitRequested;
     _deepLinkHandler = onDeepLinkReceived;
+    _windowMaximizedHandler = onWindowMaximizedChanged;
     _syncHandler();
   }
 
@@ -182,6 +192,56 @@ class DesktopBridge {
       return ok == true;
     } on MissingPluginException {
       return false;
+    }
+  }
+
+  Future<void> startWindowDrag() async {
+    try {
+      await _channel.invokeMethod<void>('startWindowDrag');
+    } on MissingPluginException {
+      // Ignore in widget tests without Win32 runner
+    }
+  }
+
+  Future<void> minimizeWindow() async {
+    try {
+      await _channel.invokeMethod<void>('minimizeWindow');
+    } on MissingPluginException {
+      // Ignore in widget tests without Win32 runner
+    }
+  }
+
+  Future<bool> toggleMaximizeWindow() async {
+    try {
+      final res = await _channel.invokeMethod<bool>('toggleMaximizeWindow');
+      return res == true;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<void> closeWindow() async {
+    try {
+      await _channel.invokeMethod<void>('closeWindow');
+    } on MissingPluginException {
+      // Ignore in widget tests without Win32 runner
+    }
+  }
+
+  Future<bool> isWindowMaximized() async {
+    try {
+      final res = await _channel.invokeMethod<bool>('isWindowMaximized');
+      return res == true;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<void> setWindowTheme({required bool isDark}) async {
+    try {
+      await _channel.invokeMethod<void>('setWindowTheme', {'dark': isDark});
+    } on MissingPluginException {
+      // Ignore in widget tests without Win32 runner
     }
   }
 

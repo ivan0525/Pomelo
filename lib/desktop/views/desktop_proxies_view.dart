@@ -134,6 +134,7 @@ class _DesktopProxiesViewState extends ConsumerState<DesktopProxiesView> {
                 child: DesktopSearchCapsule(
                   controller: _searchCtrl,
                   hintText: s.desktopSearchNodesGroups,
+                  clearTooltip: s.desktopClearSearchTooltip,
                   onChanged: (v) => setState(() => _searchQuery = v),
                 ),
               ),
@@ -191,8 +192,8 @@ class _DesktopProxiesViewState extends ConsumerState<DesktopProxiesView> {
               ),
               const SizedBox(width: 8),
               DesktopGlassButton(
-                padding: const EdgeInsets.all(9),
-                tooltip: s.desktopUpdate,
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+                tooltip: s.desktopRefreshTooltip,
                 onPressed: () async {
                   final msg = await controller.reloadActiveProfile();
                   if (context.mounted) PomeloToast.show(context, msg);
@@ -902,7 +903,7 @@ class _DesktopProxyNodeCardState extends State<_DesktopProxyNodeCard> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 14,
                         fontWeight: isPrimary
                             ? FontWeight.w700
                             : FontWeight.w600,
@@ -932,7 +933,7 @@ class _DesktopProxyNodeCardState extends State<_DesktopProxyNodeCard> {
                         Text(
                           widget.strings.desktopActiveChainInUse,
                           style: TextStyle(
-                            fontSize: 10.5,
+                            fontSize: 11,
                             fontWeight: FontWeight.w600,
                             color: p.accentMintDark,
                           ),
@@ -954,7 +955,7 @@ class _DesktopProxyNodeCardState extends State<_DesktopProxyNodeCard> {
                         Text(
                           widget.strings.desktopStandbySelected,
                           style: TextStyle(
-                            fontSize: 10.5,
+                            fontSize: 11,
                             fontWeight: FontWeight.w500,
                             color: p.textMuted,
                           ),
@@ -970,7 +971,7 @@ class _DesktopProxyNodeCardState extends State<_DesktopProxyNodeCard> {
                 widget.node.type,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11.5, color: p.textSecondary),
+                style: TextStyle(fontSize: 12, color: p.textSecondary),
               ),
               const SizedBox(height: 10),
               Row(

@@ -70,28 +70,17 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
     final p = DesktopPalette.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: p.isDark ? const Color(0xFF202227) : Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: BorderSide(color: p.borderSubtle),
-        ),
-        title: Text(
-          s.tunAdminRequiredTitle,
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-            color: p.textPrimary,
-          ),
-        ),
+      builder: (ctx) => DesktopDialog(
+        title: s.tunAdminRequiredTitle,
+        width: 420,
         content: Text(
           s.tunAdminRequiredBody,
-          style: TextStyle(fontSize: 13, color: p.textSecondary),
+          style: TextStyle(fontSize: 13, height: 1.45, color: p.textSecondary),
         ),
         actions: [
-          TextButton(
+          DesktopGlassButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: Text(s.cancelBtn, style: TextStyle(color: p.textSecondary)),
+            child: Text(s.cancelBtn),
           ),
           DesktopGlassButton(
             prominent: true,
@@ -187,24 +176,10 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
               .toList();
 
           return StatefulBuilder(
-            builder: (ctx, setDlgState) => AlertDialog(
-              backgroundColor: p.isDark
-                  ? const Color(0xFF202227)
-                  : Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-                side: BorderSide(color: p.borderSubtle),
-              ),
-              title: Text(
-                s.adBlockAllowlistTitle,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: p.textPrimary,
-                ),
-              ),
+            builder: (ctx, setDlgState) => DesktopDialog(
+              title: s.adBlockAllowlistTitle,
+              width: 460,
               content: SizedBox(
-                width: 440,
                 height: 360,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -267,7 +242,7 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                                 child: Text(
                                   s.adBlockAllowlistEmpty,
                                   style: TextStyle(
-                                    fontSize: 12.5,
+                                    fontSize: 13,
                                     color: p.textMuted,
                                   ),
                                 ),
@@ -291,34 +266,34 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                                       child: Text(
                                         domain,
                                         style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontFamily: 'Consolas',
+                                          fontSize: 12,
+                                          fontFamily:
+                                              DesktopPalette.monoFontFamily,
+                                          fontFamilyFallback:
+                                              DesktopPalette.monoFontFallback,
                                           color: p.textPrimary,
                                         ),
                                       ),
                                     ),
-                                    MouseRegion(
-                                      cursor: SystemMouseCursors.click,
-                                      child: GestureDetector(
-                                        onTap: () async {
-                                          final msg = await dialogRef
-                                              .read(
-                                                pomeloControllerProvider
-                                                    .notifier,
-                                              )
-                                              .removeAdBlockAllowlistDomain(
-                                                domain,
-                                              );
-                                          if (mounted) {
-                                            PomeloToast.show(context, msg);
-                                          }
-                                        },
-                                        child: Icon(
-                                          Icons.delete_outline_rounded,
-                                          size: 16,
-                                          color: p.accentCoral,
-                                        ),
-                                      ),
+                                    DesktopIconButton(
+                                      icon: Icons.delete_outline_rounded,
+                                      iconSize: 16,
+                                      size: 28,
+                                      iconColor: p.accentCoral,
+                                      tooltip: s.confirmDeleteBtn,
+                                      onPressed: () async {
+                                        final msg = await dialogRef
+                                            .read(
+                                              pomeloControllerProvider
+                                                  .notifier,
+                                            )
+                                            .removeAdBlockAllowlistDomain(
+                                              domain,
+                                            );
+                                        if (mounted) {
+                                          PomeloToast.show(context, msg);
+                                        }
+                                      },
                                     ),
                                   ],
                                 ),
@@ -352,12 +327,16 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                                         domain,
                                         style: TextStyle(
                                           fontSize: 12,
-                                          fontFamily: 'Consolas',
+                                          fontFamily:
+                                              DesktopPalette.monoFontFamily,
+                                          fontFamilyFallback:
+                                              DesktopPalette.monoFontFallback,
                                           color: p.textSecondary,
                                         ),
                                       ),
                                     ),
                                     DesktopGlassButton(
+                                      minHeight: 28,
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 10,
                                         vertical: 4,
@@ -374,7 +353,7 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                                       },
                                       child: Text(
                                         s.adBlockAllowBtn,
-                                        style: const TextStyle(fontSize: 11.5),
+                                        style: const TextStyle(fontSize: 12),
                                       ),
                                     ),
                                   ],
@@ -479,7 +458,7 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                                             ? s.desktopElevatedReady
                                             : s.desktopNeedsAdmin,
                                         style: TextStyle(
-                                          fontSize: 10.5,
+                                          fontSize: 11,
                                           fontWeight: FontWeight.w600,
                                           color: widget.isElevated
                                               ? p.accentMintDark
@@ -660,7 +639,7 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  s.mixedPortLabel,
+                                  s.desktopMixedPortTitle,
                                   style: TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w600,
@@ -757,7 +736,7 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                     _divider(p),
                     _toggleRow(
                       p,
-                      title: s.snifferTitle,
+                      title: s.desktopSnifferTitle,
                       subtitle: s.snifferSubtitle,
                       value: settings.snifferEnabled,
                       onChanged: (v) async {
@@ -768,7 +747,7 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                     _divider(p),
                     _toggleRow(
                       p,
-                      title: s.unifiedDelayTitle,
+                      title: s.desktopUnifiedDelayTitle,
                       subtitle: s.unifiedDelaySubtitle,
                       value: settings.unifiedDelay,
                       onChanged: (v) async {
@@ -799,7 +778,7 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                     _divider(p),
                     _toggleRow(
                       p,
-                      title: s.geoAutoUpdateTitle,
+                      title: s.desktopGeoAutoUpdateTitle,
                       subtitle: null,
                       value: settings.geoAutoUpdate,
                       onChanged: (v) => settingsNotifier.setGeoAutoUpdate(v),
@@ -832,7 +811,7 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                               child: TextField(
                                 controller: _delayUrlCtrl,
                                 style: TextStyle(
-                                  fontSize: 12.5,
+                                  fontSize: 13,
                                   color: p.textPrimary,
                                 ),
                                 decoration: _inlineFieldDecoration(
@@ -878,26 +857,28 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                             ),
                           ),
                           const Spacer(),
-                          _dropdownBox<ThemePreference>(
-                            p,
+                          DesktopSelect<ThemePreference>(
                             value: settings.theme,
+                            alignRight: true,
+                            minMenuWidth: 148,
                             items: [
-                              DropdownMenuItem(
+                              DesktopMenuOption(
                                 value: ThemePreference.system,
-                                child: Text(s.desktopThemeSystem),
+                                label: s.desktopThemeSystem,
+                                icon: Icons.brightness_auto_rounded,
                               ),
-                              DropdownMenuItem(
+                              DesktopMenuOption(
                                 value: ThemePreference.light,
-                                child: Text(s.desktopThemeLight),
+                                label: s.desktopThemeLight,
+                                icon: Icons.light_mode_rounded,
                               ),
-                              DropdownMenuItem(
+                              DesktopMenuOption(
                                 value: ThemePreference.dark,
-                                child: Text(s.desktopThemeDark),
+                                label: s.desktopThemeDark,
+                                icon: Icons.dark_mode_rounded,
                               ),
                             ],
-                            onChanged: (v) {
-                              if (v != null) settingsNotifier.setTheme(v);
-                            },
+                            onChanged: (v) => settingsNotifier.setTheme(v),
                           ),
                         ],
                       ),
@@ -916,26 +897,26 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                             ),
                           ),
                           const Spacer(),
-                          _dropdownBox<AppLocalePreference>(
-                            p,
+                          DesktopSelect<AppLocalePreference>(
                             value: settings.locale,
+                            alignRight: true,
+                            minMenuWidth: 148,
                             items: [
-                              DropdownMenuItem(
+                              DesktopMenuOption(
                                 value: AppLocalePreference.system,
-                                child: Text(s.themeSystem),
+                                label: s.desktopThemeSystem,
+                                icon: Icons.translate_rounded,
                               ),
-                              const DropdownMenuItem(
+                              const DesktopMenuOption(
                                 value: AppLocalePreference.zh,
-                                child: Text('简体中文'),
+                                label: '简体中文',
                               ),
-                              const DropdownMenuItem(
+                              const DesktopMenuOption(
                                 value: AppLocalePreference.en,
-                                child: Text('English'),
+                                label: 'English',
                               ),
                             ],
-                            onChanged: (v) {
-                              if (v != null) settingsNotifier.setLocale(v);
-                            },
+                            onChanged: (v) => settingsNotifier.setLocale(v),
                           ),
                         ],
                       ),
@@ -1009,8 +990,10 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontFamily: 'Consolas',
+                                    fontSize: 12,
+                                    fontFamily: DesktopPalette.monoFontFamily,
+                                    fontFamilyFallback:
+                                        DesktopPalette.monoFontFallback,
                                     color: p.textSecondary,
                                   ),
                                 ),
@@ -1060,17 +1043,19 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                               Text(
                                 'Pomelo for Windows',
                                 style: TextStyle(
-                                  fontSize: 15.5,
+                                  fontSize: 16,
                                   fontWeight: FontWeight.w700,
                                   color: p.textPrimary,
                                 ),
                               ),
                               const SizedBox(height: 3),
                               Text(
-                                'v$_appVersionName · Core ${runtime.coreVersion}',
+                                'v$_appVersionName · ${s.desktopCoreVersionPrefix} ${runtime.coreVersion}',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  fontFamily: 'Consolas',
+                                  fontFamily: DesktopPalette.monoFontFamily,
+                                  fontFamilyFallback:
+                                      DesktopPalette.monoFontFallback,
                                   color: p.textSecondary,
                                 ),
                               ),
@@ -1169,7 +1154,7 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
       child: Text(
         text.toUpperCase(),
         style: TextStyle(
-          fontSize: 11.5,
+          fontSize: 12,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.4,
           color: p.textSecondary,
@@ -1225,37 +1210,6 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
     );
   }
 
-  Widget _dropdownBox<T>(
-    DesktopPalette p, {
-    required T value,
-    required List<DropdownMenuItem<T>> items,
-    required ValueChanged<T?> onChanged,
-  }) {
-    return Container(
-      height: 34,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: BoxDecoration(
-        color: p.bgCardSoft,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: p.borderSubtle, width: 0.85),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<T>(
-          value: value,
-          isDense: true,
-          dropdownColor: p.isDark ? const Color(0xFF24262C) : Colors.white,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w500,
-            color: p.textPrimary,
-          ),
-          items: items,
-          onChanged: onChanged,
-        ),
-      ),
-    );
-  }
-
   Widget _linkText(DesktopPalette p, String text, VoidCallback onTap) {
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -1277,7 +1231,7 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
     return InputDecoration(
       isDense: true,
       hintText: hint,
-      hintStyle: TextStyle(fontSize: 12.5, color: p.textMuted),
+      hintStyle: TextStyle(fontSize: 13, color: p.textMuted),
       filled: true,
       fillColor: p.bgCardSoft,
       contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),

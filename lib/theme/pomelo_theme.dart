@@ -1,4 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+
+import '../desktop/desktop_theme.dart';
 
 /// Semantic color tokens ported directly from PRD.html
 /// (Warm Candy Cream Light + Eye-Care Dark).
@@ -198,49 +202,184 @@ class PomeloColors extends ThemeExtension<PomeloColors> {
 }
 
 class PomeloTheme {
-  static ThemeData build(Brightness brightness) {
+  static ThemeData build(Brightness brightness, {bool isChinese = false}) {
     final isDark = brightness == Brightness.dark;
     final colors = isDark ? PomeloColors.dark : PomeloColors.light;
+    final isWindows = Platform.isWindows;
+    final desktopPalette = isDark ? DesktopPalette.dark : DesktopPalette.light;
+
+    final String? fontFamily = isWindows
+        ? (isChinese ? 'Microsoft YaHei UI' : 'Segoe UI')
+        : null;
+    final List<String>? fontFallback = isWindows
+        ? (isChinese
+              ? const [
+                  'Microsoft YaHei',
+                  'Segoe UI',
+                  'Noto Sans SC',
+                  'sans-serif',
+                ]
+              : const [
+                  'Microsoft YaHei UI',
+                  'Microsoft YaHei',
+                  'Noto Sans SC',
+                  'sans-serif',
+                ])
+        : null;
+
+    final baseTextTheme = isWindows
+        ? (isDark
+              ? Typography.material2021(platform: TargetPlatform.windows).white
+              : Typography.material2021(platform: TargetPlatform.windows).black)
+        : TextTheme(
+            headlineSmall: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.3,
+              color: colors.textPrimary,
+            ),
+            titleMedium: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: colors.textPrimary,
+            ),
+            bodyMedium: TextStyle(
+              fontSize: 14,
+              color: colors.textPrimary,
+            ),
+            bodySmall: TextStyle(
+              fontSize: 12,
+              color: colors.textSecondary,
+            ),
+          );
+
+    final resolvedTextTheme = isWindows
+        ? baseTextTheme
+              .copyWith(
+                headlineSmall: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.2,
+                  color: desktopPalette.textPrimary,
+                ),
+                titleMedium: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: desktopPalette.textPrimary,
+                ),
+                bodyMedium: TextStyle(
+                  fontSize: 14,
+                  height: 1.35,
+                  color: desktopPalette.textPrimary,
+                ),
+                bodySmall: TextStyle(
+                  fontSize: 12,
+                  height: 1.35,
+                  color: desktopPalette.textSecondary,
+                ),
+              )
+              .apply(
+                fontFamily: fontFamily,
+                fontFamilyFallback: fontFallback,
+                bodyColor: desktopPalette.textPrimary,
+                displayColor: desktopPalette.textPrimary,
+              )
+        : baseTextTheme;
 
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
-      scaffoldBackgroundColor: colors.bgPage,
-      colorScheme: ColorScheme(
-        brightness: brightness,
-        primary: colors.accentYellow,
-        onPrimary: const Color(0xFF2D2A24),
-        secondary: colors.accentMint,
-        onSecondary: Colors.white,
-        error: colors.accentCoral,
-        onError: Colors.white,
-        surface: colors.bgCard,
-        onSurface: colors.textPrimary,
-      ),
-      dividerColor: colors.borderSubtle,
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFallback,
+      scaffoldBackgroundColor:
+          isWindows ? desktopPalette.bgPageTop : colors.bgPage,
+      colorScheme: isWindows
+          ? ColorScheme(
+              brightness: brightness,
+              primary: desktopPalette.accentPrimary,
+              onPrimary: Colors.white,
+              secondary: desktopPalette.accentMint,
+              onSecondary: Colors.white,
+              error: desktopPalette.accentCoral,
+              onError: Colors.white,
+              surface: desktopPalette.bgCard,
+              onSurface: desktopPalette.textPrimary,
+            )
+          : ColorScheme(
+              brightness: brightness,
+              primary: colors.accentYellow,
+              onPrimary: const Color(0xFF2D2A24),
+              secondary: colors.accentMint,
+              onSecondary: Colors.white,
+              error: colors.accentCoral,
+              onError: Colors.white,
+              surface: colors.bgCard,
+              onSurface: colors.textPrimary,
+            ),
+      dividerColor: isWindows ? desktopPalette.borderSubtle : colors.borderSubtle,
       extensions: [colors],
-      splashFactory: InkSparkle.splashFactory,
-      textTheme: TextTheme(
-        headlineSmall: TextStyle(
-          fontSize: 22,
-          fontWeight: FontWeight.w700,
-          letterSpacing: -0.3,
-          color: colors.textPrimary,
-        ),
-        titleMedium: TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w700,
-          color: colors.textPrimary,
-        ),
-        bodyMedium: TextStyle(
-          fontSize: 14,
-          color: colors.textPrimary,
-        ),
-        bodySmall: TextStyle(
-          fontSize: 12,
-          color: colors.textSecondary,
-        ),
-      ),
+      splashFactory: isWindows
+          ? NoSplash.splashFactory
+          : InkSparkle.splashFactory,
+      textSelectionTheme: isWindows
+          ? TextSelectionThemeData(
+              cursorColor: desktopPalette.accentPrimary,
+              selectionColor: desktopPalette.accentPrimary.withValues(
+                alpha: 0.22,
+              ),
+              selectionHandleColor: desktopPalette.accentPrimary,
+            )
+          : null,
+      scrollbarTheme: isWindows
+          ? ScrollbarThemeData(
+              thickness: const WidgetStatePropertyAll(6),
+              radius: const Radius.circular(999),
+              crossAxisMargin: 3,
+              mainAxisMargin: 6,
+              thumbColor: WidgetStateProperty.resolveWith((states) {
+                final active =
+                    states.contains(WidgetState.hovered) ||
+                    states.contains(WidgetState.dragged);
+                if (isDark) {
+                  return Colors.white.withValues(alpha: active ? 0.34 : 0.18);
+                }
+                return Colors.black.withValues(alpha: active ? 0.32 : 0.16);
+              }),
+            )
+          : null,
+      tooltipTheme: isWindows
+          ? TooltipThemeData(
+              waitDuration: const Duration(milliseconds: 420),
+              showDuration: const Duration(seconds: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              verticalOffset: 10,
+              decoration: BoxDecoration(
+                color: isDark
+                    ? const Color(0xF02B2E36)
+                    : const Color(0xF51F242D),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: isDark ? 0.12 : 0.08),
+                  width: 0.8,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.18),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              textStyle: TextStyle(
+                fontFamily: fontFamily,
+                fontFamilyFallback: fontFallback,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: Colors.white,
+              ),
+            )
+          : null,
+      textTheme: resolvedTextTheme,
     );
   }
 }

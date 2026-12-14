@@ -36,58 +36,44 @@ class DesktopProfilesView extends ConsumerStatefulWidget {
       builder: (dlgCtx) {
         final p = DesktopPalette.of(dlgCtx);
         return StatefulBuilder(
-          builder: (ctx, setDlgState) => AlertDialog(
-            backgroundColor: p.isDark ? const Color(0xFF202227) : Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-              side: BorderSide(color: p.borderSubtle),
-            ),
-            title: Text(
-              s.desktopImportFromUrl,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: p.textPrimary,
-              ),
-            ),
-            content: SizedBox(
-              width: 440,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(
-                    controller: urlCtrl,
-                    autofocus: true,
-                    style: TextStyle(fontSize: 13, color: p.textPrimary),
-                    decoration: _desktopInputDecoration(
-                      p,
-                      hintText: s.subUrlInputHint,
-                    ),
+          builder: (ctx, setDlgState) => DesktopDialog(
+            title: s.desktopImportFromUrl,
+            width: 440,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: urlCtrl,
+                  autofocus: true,
+                  style: TextStyle(fontSize: 13, color: p.textPrimary),
+                  decoration: _desktopInputDecoration(
+                    p,
+                    hintText: s.subUrlInputHint,
                   ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: nameCtrl,
-                    style: TextStyle(fontSize: 13, color: p.textPrimary),
-                    decoration: _desktopInputDecoration(
-                      p,
-                      hintText: s.profileNameHint,
-                    ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: nameCtrl,
+                  style: TextStyle(fontSize: 13, color: p.textPrimary),
+                  decoration: _desktopInputDecoration(
+                    p,
+                    hintText: s.profileNameHint,
                   ),
-                  if (errorMsg != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      errorMsg!,
-                      style: TextStyle(fontSize: 12, color: p.accentCoral),
-                    ),
-                  ],
+                ),
+                if (errorMsg != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    errorMsg!,
+                    style: TextStyle(fontSize: 12, color: p.accentCoral),
+                  ),
                 ],
-              ),
+              ],
             ),
             actions: [
-              TextButton(
+              DesktopGlassButton(
                 onPressed: submitting ? null : () => Navigator.pop(ctx),
-                child: Text(s.cancelBtn, style: TextStyle(color: p.textSecondary)),
+                child: Text(s.cancelBtn),
               ),
               DesktopGlassButton(
                 prominent: true,
@@ -186,63 +172,50 @@ class _DesktopProfilesViewState extends ConsumerState<DesktopProfilesView> {
       builder: (dlgCtx) {
         final p = DesktopPalette.of(dlgCtx);
         return StatefulBuilder(
-          builder: (ctx, setDlgState) => AlertDialog(
-            backgroundColor: p.isDark ? const Color(0xFF202227) : Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-              side: BorderSide(color: p.borderSubtle),
-            ),
-            title: Text(
-              s.desktopPasteShareLinks,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: p.textPrimary,
-              ),
-            ),
-            content: SizedBox(
-              width: 520,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(
-                    controller: nameCtrl,
-                    style: TextStyle(fontSize: 13, color: p.textPrimary),
-                    decoration: _desktopInputDecoration(
-                      p,
-                      hintText: s.profileNameHint,
-                    ),
+          builder: (ctx, setDlgState) => DesktopDialog(
+            title: s.desktopPasteShareLinks,
+            width: 520,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  style: TextStyle(fontSize: 13, color: p.textPrimary),
+                  decoration: _desktopInputDecoration(
+                    p,
+                    hintText: s.profileNameHint,
                   ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: contentCtrl,
-                    maxLines: 10,
-                    minLines: 8,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontFamily: 'Consolas',
-                      color: p.textPrimary,
-                    ),
-                    decoration: _desktopInputDecoration(
-                      p,
-                      hintText: s.profileUrlHint,
-                    ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: contentCtrl,
+                  maxLines: 10,
+                  minLines: 8,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontFamily: DesktopPalette.monoFontFamily,
+                    fontFamilyFallback: DesktopPalette.monoFontFallback,
+                    color: p.textPrimary,
                   ),
-                  if (errorMsg != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      errorMsg!,
-                      style: TextStyle(fontSize: 12, color: p.accentCoral),
-                    ),
-                  ],
+                  decoration: _desktopInputDecoration(
+                    p,
+                    hintText: s.profileUrlHint,
+                  ),
+                ),
+                if (errorMsg != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    errorMsg!,
+                    style: TextStyle(fontSize: 12, color: p.accentCoral),
+                  ),
                 ],
-              ),
+              ],
             ),
             actions: [
-              TextButton(
+              DesktopGlassButton(
                 onPressed: submitting ? null : () => Navigator.pop(ctx),
-                child: Text(s.cancelBtn, style: TextStyle(color: p.textSecondary)),
+                child: Text(s.cancelBtn),
               ),
               DesktopGlassButton(
                 prominent: true,
@@ -308,23 +281,11 @@ class _DesktopProfilesViewState extends ConsumerState<DesktopProfilesView> {
       builder: (dlgCtx) {
         final p = DesktopPalette.of(dlgCtx);
         return StatefulBuilder(
-          builder: (ctx, setDlgState) => AlertDialog(
-            backgroundColor: p.isDark ? const Color(0xFF202227) : Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-              side: BorderSide(color: p.borderSubtle),
-            ),
-            title: Text(
-              s.yamlViewerTitle(profile.name),
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: p.textPrimary,
-              ),
-            ),
+          builder: (ctx, setDlgState) => DesktopDialog(
+            title: s.yamlViewerTitle(profile.name),
+            width: 660,
             content: SizedBox(
-              width: 640,
-              height: 420,
+              height: 400,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -336,8 +297,9 @@ class _DesktopProfilesViewState extends ConsumerState<DesktopProfilesView> {
                       minLines: null,
                       textAlignVertical: TextAlignVertical.top,
                       style: TextStyle(
-                        fontSize: 12.5,
-                        fontFamily: 'Consolas',
+                        fontSize: 12,
+                        fontFamily: DesktopPalette.monoFontFamily,
+                        fontFamilyFallback: DesktopPalette.monoFontFallback,
                         color: p.textPrimary,
                       ),
                       decoration: _desktopInputDecoration(p, hintText: ''),
@@ -354,16 +316,16 @@ class _DesktopProfilesViewState extends ConsumerState<DesktopProfilesView> {
               ),
             ),
             actions: [
-              TextButton(
+              DesktopGlassButton(
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: ctrl.text));
                   PomeloToast.show(context, s.copiedYaml);
                 },
-                child: Text(s.copyBtn, style: TextStyle(color: p.textSecondary)),
+                child: Text(s.copyBtn),
               ),
-              TextButton(
+              DesktopGlassButton(
                 onPressed: saving ? null : () => Navigator.pop(ctx),
-                child: Text(s.cancelBtn, style: TextStyle(color: p.textSecondary)),
+                child: Text(s.cancelBtn),
               ),
               DesktopGlassButton(
                 prominent: true,
@@ -419,52 +381,38 @@ class _DesktopProfilesViewState extends ConsumerState<DesktopProfilesView> {
       context: context,
       builder: (dlgCtx) {
         final p = DesktopPalette.of(dlgCtx);
-        return AlertDialog(
-          backgroundColor: p.isDark ? const Color(0xFF202227) : Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-            side: BorderSide(color: p.borderSubtle),
-          ),
-          title: Text(
-            s.editSheetTitle,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: p.textPrimary,
-            ),
-          ),
-          content: SizedBox(
-            width: 440,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
+        return DesktopDialog(
+          title: s.editSheetTitle,
+          width: 440,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                autofocus: true,
+                style: TextStyle(fontSize: 13, color: p.textPrimary),
+                decoration: _desktopInputDecoration(
+                  p,
+                  hintText: s.profileNameInputHint,
+                ),
+              ),
+              if (profile.isRemote) ...[
+                const SizedBox(height: 10),
                 TextField(
-                  controller: nameCtrl,
-                  autofocus: true,
+                  controller: urlCtrl,
                   style: TextStyle(fontSize: 13, color: p.textPrimary),
                   decoration: _desktopInputDecoration(
                     p,
-                    hintText: s.profileNameInputHint,
+                    hintText: s.subUrlInputHint,
                   ),
                 ),
-                if (profile.isRemote) ...[
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: urlCtrl,
-                    style: TextStyle(fontSize: 13, color: p.textPrimary),
-                    decoration: _desktopInputDecoration(
-                      p,
-                      hintText: s.subUrlInputHint,
-                    ),
-                  ),
-                ],
               ],
-            ),
+            ],
           ),
           actions: [
-            TextButton(
+            DesktopGlassButton(
               onPressed: () => Navigator.pop(dlgCtx),
-              child: Text(s.cancelBtn, style: TextStyle(color: p.textSecondary)),
+              child: Text(s.cancelBtn),
             ),
             DesktopGlassButton(
               prominent: true,
@@ -560,13 +508,26 @@ class _DesktopProfilesViewState extends ConsumerState<DesktopProfilesView> {
                 ),
                 const SizedBox(width: 10),
               ],
-              PopupMenuButton<String>(
-                offset: const Offset(0, 40),
-                color: p.isDark ? const Color(0xFF24262C) : Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(color: p.borderSubtle),
-                ),
+              DesktopMenuButton<String>(
+                alignRight: true,
+                minMenuWidth: 184,
+                items: [
+                  DesktopMenuOption(
+                    value: 'url',
+                    label: s.desktopImportFromUrl,
+                    icon: Icons.link_rounded,
+                  ),
+                  DesktopMenuOption(
+                    value: 'file',
+                    label: s.desktopImportLocalFile,
+                    icon: Icons.description_outlined,
+                  ),
+                  DesktopMenuOption(
+                    value: 'paste',
+                    label: s.desktopPasteShareLinks,
+                    icon: Icons.content_paste_rounded,
+                  ),
+                ],
                 onSelected: (choice) {
                   if (choice == 'url') {
                     DesktopProfilesView.openImportUrlDialog(context, ref);
@@ -576,81 +537,25 @@ class _DesktopProfilesViewState extends ConsumerState<DesktopProfilesView> {
                     _openPasteDialog(s);
                   }
                 },
-                itemBuilder: (ctx) => [
-                  PopupMenuItem(
-                    value: 'url',
-                    child: Row(
-                      children: [
-                        Icon(Icons.link_rounded, size: 16, color: p.textPrimary),
-                        const SizedBox(width: 8),
-                        Text(s.desktopImportFromUrl),
-                      ],
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'file',
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.description_outlined,
-                          size: 16,
-                          color: p.textPrimary,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(s.desktopImportLocalFile),
-                      ],
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'paste',
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.content_paste_rounded,
-                          size: 16,
-                          color: p.textPrimary,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(s.desktopPasteShareLinks),
-                      ],
-                    ),
-                  ),
-                ],
-                child: Container(
+                builder: (context, isOpen, openMenu) => DesktopGlassButton(
+                  prominent: true,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
-                    vertical: 9,
+                    vertical: 7,
                   ),
-                  decoration: BoxDecoration(
-                    color: p.accentPrimary,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.18),
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: p.accentPrimary.withValues(alpha: 0.28),
-                        blurRadius: 10,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
-                  ),
+                  onPressed: openMenu,
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
-                        Icons.add_rounded,
-                        size: 16,
-                        color: Colors.white,
-                      ),
+                      const Icon(Icons.add_rounded, size: 16),
                       const SizedBox(width: 4),
-                      Text(
-                        s.desktopImport,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white,
-                        ),
+                      Text(s.desktopImport),
+                      const SizedBox(width: 4),
+                      Icon(
+                        isOpen
+                            ? Icons.keyboard_arrow_up_rounded
+                            : Icons.keyboard_arrow_down_rounded,
+                        size: 15,
                       ),
                     ],
                   ),
@@ -663,7 +568,7 @@ class _DesktopProfilesViewState extends ConsumerState<DesktopProfilesView> {
             DesktopEmptyState(
               icon: Icons.note_add_outlined,
               title: s.noProfilesEmptyTitle,
-              description: s.noProfilesEmptySubtitle,
+              description: s.desktopNoProfilesSubtitle,
               action: Wrap(
                 alignment: WrapAlignment.center,
                 spacing: 10,
@@ -817,7 +722,7 @@ class _DesktopProfileCard extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 15.5,
+                              fontSize: 16,
                               fontWeight: FontWeight.w700,
                               color: p.textPrimary,
                             ),
@@ -837,7 +742,7 @@ class _DesktopProfileCard extends StatelessWidget {
                             child: Text(
                               strings.activeInUseBadge,
                               style: TextStyle(
-                                fontSize: 10.5,
+                                fontSize: 11,
                                 fontWeight: FontWeight.w700,
                                 color: p.accentPrimary,
                               ),
@@ -885,17 +790,34 @@ class _DesktopProfileCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 6),
               ],
-              PopupMenuButton<String>(
-                icon: Icon(
-                  Icons.more_horiz_rounded,
-                  size: 18,
-                  color: p.textSecondary,
-                ),
-                color: p.isDark ? const Color(0xFF24262C) : Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(color: p.borderSubtle),
-                ),
+              DesktopMenuButton<String>(
+                alignRight: true,
+                minMenuWidth: 168,
+                items: [
+                  DesktopMenuOption(
+                    value: 'yaml',
+                    label: strings.desktopEditYaml,
+                    icon: Icons.code_rounded,
+                  ),
+                  DesktopMenuOption(
+                    value: 'meta',
+                    label: strings.desktopRenameEdit,
+                    icon: Icons.edit_outlined,
+                  ),
+                  if (profile.isRemote)
+                    DesktopMenuOption(
+                      value: 'copy',
+                      label: strings.desktopCopyUrl,
+                      icon: Icons.link_rounded,
+                    ),
+                  DesktopMenuOption(
+                    value: 'delete',
+                    label: strings.confirmDeleteBtn,
+                    icon: Icons.delete_outline_rounded,
+                    destructive: true,
+                    dividerBefore: true,
+                  ),
+                ],
                 onSelected: (action) {
                   switch (action) {
                     case 'yaml':
@@ -908,26 +830,14 @@ class _DesktopProfileCard extends StatelessWidget {
                       onDelete();
                   }
                 },
-                itemBuilder: (_) => [
-                  PopupMenuItem(value: 'yaml', child: Text(strings.desktopEditYaml)),
-                  PopupMenuItem(
-                    value: 'meta',
-                    child: Text(strings.desktopRenameEdit),
-                  ),
-                  if (profile.isRemote)
-                    PopupMenuItem(
-                      value: 'copy',
-                      child: Text(strings.desktopCopyUrl),
-                    ),
-                  const PopupMenuDivider(),
-                  PopupMenuItem(
-                    value: 'delete',
-                    child: Text(
-                      strings.confirmDeleteBtn,
-                      style: TextStyle(color: p.accentCoral),
-                    ),
-                  ),
-                ],
+                builder: (context, isOpen, openMenu) => DesktopIconButton(
+                  icon: Icons.more_horiz_rounded,
+                  iconSize: 18,
+                  size: 32,
+                  active: isOpen,
+                  tooltip: strings.desktopMoreActions,
+                  onPressed: openMenu,
+                ),
               ),
             ],
           ),

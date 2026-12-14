@@ -1,7 +1,9 @@
 #include "win32_window.h"
 
+#include <commctrl.h>
 #include <dwmapi.h>
 #include <flutter_windows.h>
+#include <windowsx.h>
 
 #include "resource.h"
 
@@ -15,6 +17,10 @@ namespace {
 #ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
 #endif
+
+constexpr DWORD kDwmwaWindowCornerPreference = 33;
+constexpr DWORD kDwmWindowCornerRound = 2;
+constexpr UINT_PTR kChildHitTestSubclassId = 1;
 
 constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
 
@@ -30,11 +36,59 @@ constexpr const wchar_t kGetPreferredBrightnessRegValue[] = L"AppsUseLightTheme"
 static int g_active_window_count = 0;
 
 using EnableNonClientDpiScaling = BOOL __stdcall(HWND hwnd);
+using GetSystemMetricsForDpiFn = int __stdcall(int nIndex, UINT dpi);
 
 // Scale helper to convert logical scaler values to physical using passed in
 // scale factor
 int Scale(int source, double scale_factor) {
   return static_cast<int>(source * scale_factor);
+}
+
+int GetSystemMetricsForDpiCompat(int index, UINT dpi) {
+  HMODULE user32 = ::GetModuleHandleW(L"user32.dll");
+  if (user32 != nullptr) {
+    auto fn = reinterpret_cast<GetSystemMetricsForDpiFn*>(
+        ::GetProcAddress(user32, "GetSystemMetricsForDpi"));
+    if (fn != nullptr) {
+      return fn(index, dpi);
+    }
+  }
+  return ::GetSystemMetrics(index);
+}
+
+void ExtendImmersiveFrame(HWND hwnd) {
+  if (!hwnd) return;
+  MARGINS margins{0, 0, 1, 0};
+  ::DwmExtendFrameIntoClientArea(hwnd, &margins);
+  DWORD corner_preference = kDwmWindowCornerRound;
+  ::DwmSetWindowAttribute(hwnd, kDwmwaWindowCornerPreference,
+                          &corner_preference, sizeof(corner_preference));
+}
+
+LRESULT CALLBACK ChildContentSubclassProc(HWND hwnd, UINT message,
+                                          WPARAM wparam, LPARAM lparam,
+                                          UINT_PTR /*subclass_id*/,
+                                          DWORD_PTR ref_data) {
+  if (message == WM_NCHITTEST) {
+    HWND parent = reinterpret_cast<HWND>(ref_data);
+    if (parent != nullptr && !::IsZoomed(parent)) {
+      RECT parent_rect{};
+      if (::GetWindowRect(parent, &parent_rect)) {
+        HMONITOR monitor =
+            ::MonitorFromWindow(parent, MONITOR_DEFAULTTONEAREST);
+        UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+        int top_border =
+            GetSystemMetricsForDpiCompat(SM_CYFRAME, dpi) +
+            GetSystemMetricsForDpiCompat(SM_CXPADDEDBORDER, dpi);
+        if (top_border < 6) top_border = 6;
+        const int y = GET_Y_LPARAM(lparam);
+        if (y >= parent_rect.top && y < parent_rect.top + top_border) {
+          return HTTRANSPARENT;
+        }
+      }
+    }
+  }
+  return ::DefSubclassProc(hwnd, message, wparam, lparam);
 }
 
 // Dynamically loads the |EnableNonClientDpiScaling| from the User32 module.
@@ -145,6 +199,10 @@ bool Win32Window::Create(const std::wstring& title,
   }
 
   UpdateTheme(window);
+  ExtendImmersiveFrame(window);
+  ::SetWindowPos(window, nullptr, 0, 0, 0, 0,
+                 SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER |
+                     SWP_NOACTIVATE);
 
   return OnCreate();
 }
@@ -213,6 +271,63 @@ Win32Window::MessageHandler(HWND hwnd,
       }
       return 0;
 
+    case WM_NCCALCSIZE: {
+      if (wparam == TRUE) {
+        auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
+        const LONG original_top = params->rgrc[0].top;
+        const LRESULT def_res =
+            ::DefWindowProc(hwnd, message, wparam, lparam);
+        if (def_res != 0) {
+          return def_res;
+        }
+        if (::IsZoomed(hwnd)) {
+          HMONITOR monitor =
+              ::MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+          UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+          const int frame_y =
+              GetSystemMetricsForDpiCompat(SM_CYFRAME, dpi) +
+              GetSystemMetricsForDpiCompat(SM_CXPADDEDBORDER, dpi);
+          params->rgrc[0].top = original_top + frame_y;
+        } else {
+          params->rgrc[0].top = original_top;
+        }
+        return 0;
+      }
+      break;
+    }
+
+    case WM_NCHITTEST: {
+      if (!::IsZoomed(hwnd)) {
+        RECT win_rect{};
+        if (::GetWindowRect(hwnd, &win_rect)) {
+          HMONITOR monitor =
+              ::MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+          UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+          int border_x =
+              GetSystemMetricsForDpiCompat(SM_CXFRAME, dpi) +
+              GetSystemMetricsForDpiCompat(SM_CXPADDEDBORDER, dpi);
+          int border_y =
+              GetSystemMetricsForDpiCompat(SM_CYFRAME, dpi) +
+              GetSystemMetricsForDpiCompat(SM_CXPADDEDBORDER, dpi);
+          if (border_x < 6) border_x = 6;
+          if (border_y < 6) border_y = 6;
+
+          const int x = GET_X_LPARAM(lparam);
+          const int y = GET_Y_LPARAM(lparam);
+          if (y >= win_rect.top && y < win_rect.top + border_y) {
+            if (x < win_rect.left + border_x) return HTTOPLEFT;
+            if (x >= win_rect.right - border_x) return HTTOPRIGHT;
+            return HTTOP;
+          }
+        }
+      }
+      break;
+    }
+
+    case WM_DWMCOMPOSITIONCHANGED:
+      ExtendImmersiveFrame(hwnd);
+      return 0;
+
     case WM_DWMCOLORIZATIONCOLORCHANGED:
       UpdateTheme(hwnd);
       return 0;
@@ -222,6 +337,14 @@ Win32Window::MessageHandler(HWND hwnd,
 }
 
 void Win32Window::Destroy() {
+  if (child_content_ != nullptr) {
+    if (::IsWindow(child_content_)) {
+      ::RemoveWindowSubclass(child_content_, ChildContentSubclassProc,
+                             kChildHitTestSubclassId);
+    }
+    child_content_ = nullptr;
+  }
+
   OnDestroy();
 
   if (window_handle_) {
@@ -239,8 +362,15 @@ Win32Window* Win32Window::GetThisFromHandle(HWND const window) noexcept {
 }
 
 void Win32Window::SetChildContent(HWND content) {
+  if (child_content_ != nullptr) {
+    ::RemoveWindowSubclass(child_content_, ChildContentSubclassProc,
+                           kChildHitTestSubclassId);
+  }
   child_content_ = content;
   SetParent(content, window_handle_);
+  ::SetWindowSubclass(content, ChildContentSubclassProc,
+                      kChildHitTestSubclassId,
+                      reinterpret_cast<DWORD_PTR>(window_handle_));
   RECT frame = GetClientArea();
 
   MoveWindow(content, frame.left, frame.top, frame.right - frame.left,

@@ -5,9 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/services/app_update_service.dart';
+import '../desktop/desktop_components.dart';
+import '../desktop/desktop_theme.dart';
 import '../l10n/app_strings.dart';
 import '../state/pomelo_providers.dart';
-import '../theme/pomelo_theme.dart';
 import 'pomelo_widgets.dart';
 
 Future<void> showWindowsOtaUpdateDialog(
@@ -175,7 +176,7 @@ class _WindowsOtaUpdateDialogState
 
   @override
   Widget build(BuildContext context) {
-    final c = context.pomelo;
+    final p = DesktopPalette.of(context);
     final s = widget.strings;
     final canDismiss = _stage == _OtaStage.prompt || _stage == _OtaStage.error;
     final notes = (widget.release.releaseNotes ?? '').trim().isNotEmpty
@@ -185,29 +186,21 @@ class _WindowsOtaUpdateDialogState
 
     return PopScope(
       canPop: canDismiss,
-      child: AlertDialog(
-        backgroundColor: c.bgCard,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          switch (_stage) {
-            _OtaStage.prompt => s.newVersionFoundTitle(
-              widget.release.latestVersion ?? '',
-            ),
-            _OtaStage.downloading ||
-            _OtaStage.verifying ||
-            _OtaStage.installing => s.otaDownloadingTitle,
-            _OtaStage.error => s.otaFailedTitle,
-          },
-          style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            color: c.textPrimary,
+      child: DesktopDialog(
+        width: 440,
+        title: switch (_stage) {
+          _OtaStage.prompt => s.newVersionFoundTitle(
+            widget.release.latestVersion ?? '',
           ),
-        ),
-        content: SizedBox(
-          width: 420,
-          child: switch (_stage) {
-            _OtaStage.prompt => SingleChildScrollView(
+          _OtaStage.downloading ||
+          _OtaStage.verifying ||
+          _OtaStage.installing => s.otaDownloadingTitle,
+          _OtaStage.error => s.otaFailedTitle,
+        },
+        content: switch (_stage) {
+          _OtaStage.prompt => ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 320),
+            child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -216,18 +209,18 @@ class _WindowsOtaUpdateDialogState
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
-                        vertical: 5,
+                        vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: c.accentYellowBg,
-                        borderRadius: BorderRadius.circular(8),
+                        color: p.accentPrimaryBg,
+                        borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
                         s.otaInstallerSize(formatBytes(sizeBytes)),
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: c.accentYellowText,
+                          color: p.accentPrimary,
                         ),
                       ),
                     ),
@@ -236,116 +229,106 @@ class _WindowsOtaUpdateDialogState
                   Text(
                     notes,
                     style: TextStyle(
-                      fontSize: 13.5,
-                      height: 1.45,
-                      color: c.textSecondary,
+                      fontSize: 13,
+                      height: 1.5,
+                      color: p.textSecondary,
                     ),
                   ),
                 ],
               ),
             ),
-            _OtaStage.downloading => Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    value: _total > 0
-                        ? (_received / _total).clamp(0.0, 1.0)
-                        : null,
-                    minHeight: 7,
-                    backgroundColor: c.borderSubtle,
-                    valueColor: AlwaysStoppedAnimation<Color>(c.accentYellow),
-                  ),
+          ),
+          _OtaStage.downloading => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: LinearProgressIndicator(
+                  value: _total > 0
+                      ? (_received / _total).clamp(0.0, 1.0)
+                      : null,
+                  minHeight: 7,
+                  backgroundColor: p.bgCardSoft,
+                  valueColor: AlwaysStoppedAnimation<Color>(p.accentPrimary),
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  _total > 0
-                      ? '${((_received / _total).clamp(0.0, 1.0) * 100).toStringAsFixed(0)}% · ${s.otaDownloadingProgress(formatBytes(_received), formatBytes(_total))}'
-                      : s.otaDownloadingUnknown(formatBytes(_received)),
-                  style: TextStyle(fontSize: 13, color: c.textSecondary),
-                ),
-              ],
-            ),
-            _OtaStage.verifying || _OtaStage.installing => Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    minHeight: 7,
-                    backgroundColor: c.borderSubtle,
-                    valueColor: AlwaysStoppedAnimation<Color>(c.accentYellow),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  _stage == _OtaStage.verifying
-                      ? s.otaVerifyingText
-                      : s.otaInstallingText,
-                  style: TextStyle(fontSize: 13, color: c.textSecondary),
-                ),
-              ],
-            ),
-            _OtaStage.error => Text(
-              _errorText ?? s.checkUpdateFailed,
-              style: TextStyle(
-                fontSize: 13.5,
-                height: 1.45,
-                color: c.accentCoral,
               ),
+              const SizedBox(height: 12),
+              Text(
+                _total > 0
+                    ? '${((_received / _total).clamp(0.0, 1.0) * 100).toStringAsFixed(0)}% · ${s.otaDownloadingProgress(formatBytes(_received), formatBytes(_total))}'
+                    : s.otaDownloadingUnknown(formatBytes(_received)),
+                style: TextStyle(fontSize: 13, color: p.textSecondary),
+              ),
+            ],
+          ),
+          _OtaStage.verifying || _OtaStage.installing => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: LinearProgressIndicator(
+                  minHeight: 7,
+                  backgroundColor: p.bgCardSoft,
+                  valueColor: AlwaysStoppedAnimation<Color>(p.accentPrimary),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                _stage == _OtaStage.verifying
+                    ? s.otaVerifyingText
+                    : s.otaInstallingText,
+                style: TextStyle(fontSize: 13, color: p.textSecondary),
+              ),
+            ],
+          ),
+          _OtaStage.error => Text(
+            _errorText ?? s.checkUpdateFailed,
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.45,
+              color: p.accentCoral,
             ),
-          },
-        ),
+          ),
+        },
         actions: switch (_stage) {
           _OtaStage.prompt => [
-            TextButton(
+            DesktopGlassButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: Text(s.laterBtn, style: TextStyle(color: c.textMuted)),
+              child: Text(s.laterBtn),
             ),
-            TextButton(
+            DesktopGlassButton(
               onPressed: () async {
                 Navigator.of(context).pop();
                 await _openInBrowser();
               },
-              child: Text(
-                s.openInBrowserBtn,
-                style: TextStyle(color: c.textSecondary),
-              ),
+              child: Text(s.openInBrowserBtn),
             ),
-            TextButton(
+            DesktopGlassButton(
+              prominent: true,
               onPressed: _startDownloadAndInstall,
-              child: Text(
-                s.updateNowBtn,
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: c.accentYellowText,
-                ),
-              ),
+              child: Text(s.updateNowBtn),
             ),
           ],
           _OtaStage.downloading => [
-            TextButton(
+            DesktopGlassButton(
               onPressed: () => _cancelToken?.cancel(),
-              child: Text(s.cancelBtn, style: TextStyle(color: c.textMuted)),
+              child: Text(s.cancelBtn),
             ),
           ],
           _OtaStage.verifying || _OtaStage.installing => const [],
           _OtaStage.error => [
-            TextButton(
+            DesktopGlassButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: Text(s.otaCloseBtn, style: TextStyle(color: c.textMuted)),
+              child: Text(s.otaCloseBtn),
             ),
-            TextButton(
+            DesktopGlassButton(
               onPressed: _openInBrowser,
-              child: Text(
-                s.openInBrowserBtn,
-                style: TextStyle(color: c.textSecondary),
-              ),
+              child: Text(s.openInBrowserBtn),
             ),
-            TextButton(
+            DesktopGlassButton(
+              prominent: true,
               onPressed: () {
                 final cached = _verifiedInstallerFile;
                 if (cached != null) {
@@ -358,10 +341,6 @@ class _WindowsOtaUpdateDialogState
                 _verifiedInstallerFile != null
                     ? s.otaRetryInstallBtn
                     : s.otaRetryBtn,
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: c.accentYellowText,
-                ),
               ),
             ),
           ],
