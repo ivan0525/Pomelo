@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/platform/vpn_bridge.dart';
 import '../core/services/app_update_service.dart';
+import '../desktop/views/desktop_profiles_view.dart';
 import '../l10n/app_strings.dart';
 import '../state/pomelo_providers.dart';
 import '../theme/pomelo_theme.dart';
@@ -258,6 +259,15 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
     final uri = Uri.tryParse(raw);
     final name = uri?.queryParameters['name'];
     ref.read(activeTabProvider.notifier).state = 2;
+    if (Platform.isWindows) {
+      DesktopProfilesView.openImportUrlDialog(
+        context,
+        ref,
+        initialUrl: url,
+        initialName: name,
+      );
+      return;
+    }
     ProfilesPage.openImportSubscriptionSheet(
       context,
       ref,

@@ -706,6 +706,70 @@ class AppStrings {
   String get activeInUseBadge => isEn ? 'Active' : '使用中';
   String get currentActiveLabel => isEn ? 'In Use' : '当前生效';
 
+  // Desktop macOS-aligned sidebar & views
+  String get sidebarSectionMonitor => isEn ? 'Monitor' : '监控';
+  String get sidebarSectionSystem => isEn ? 'System' : '系统';
+  String get navConnections => isEn ? 'Connections' : '连接';
+  String get navLogs => isEn ? 'Logs' : '日志';
+  String get navRules => isEn ? 'Rules' : '规则';
+  String get desktopDisconnected => isEn ? 'Disconnected' : '未连接';
+  String get desktopSwitchShort => isEn ? 'Switch' : '切换';
+  String get desktopSortDefault => isEn ? 'Default Order' : '默认排序';
+  String get desktopSortLatency => isEn ? 'Lowest Latency' : '延迟优先';
+  String get desktopTestAll => isEn ? 'Test All' : '全部测速';
+  String get desktopTestGroup => isEn ? 'Test Group' : '分组测速';
+  String get desktopSearchNodesGroups =>
+      isEn ? 'Search nodes or groups...' : '搜索节点或策略组...';
+  String get desktopFlatNodesHeader => isEn ? 'Nodes' : '节点列表';
+  String get desktopActiveChainInUse => isEn ? 'In Use' : '生效中';
+  String get desktopStandbySelected => isEn ? 'Selected' : '已选';
+  String get desktopImport => isEn ? 'Import' : '导入订阅';
+  String get desktopImportFromUrl => isEn ? 'Import from URL' : '从链接导入';
+  String get desktopImportLocalFile => isEn ? 'Import Local File' : '导入本地文件';
+  String get desktopPasteShareLinks =>
+      isEn ? 'Paste Share Links' : '粘贴节点/YAML';
+  String get desktopEditYaml => isEn ? 'Edit YAML' : '编辑配置';
+  String get desktopRenameEdit => isEn ? 'Edit Info' : '编辑信息';
+  String get desktopCopyUrl => isEn ? 'Copy URL' : '复制订阅链接';
+  String get desktopUrlCopied => isEn ? 'URL copied' : '已复制订阅链接';
+  String get desktopUpdate => isEn ? 'Update' : '更新';
+  String get desktopSortNewest => isEn ? 'Newest' : '最新';
+  String get desktopSortTraffic => isEn ? 'Traffic' : '流量';
+  String get desktopAutoScroll => isEn ? 'Auto-scroll' : '自动滚动';
+  String get desktopPause => isEn ? 'Pause' : '暂停';
+  String get desktopResume => isEn ? 'Resume' : '继续';
+  String get desktopCopyAll => isEn ? 'Copy All' : '复制全部';
+  String get desktopLogsCopied => isEn ? 'Logs copied' : '已复制日志';
+  String get desktopSecNetworkRouting =>
+      isEn ? 'Network & Routing' : '网络与路由';
+  String get desktopSecCoreEngine => isEn ? 'Core Engine & DNS' : '内核与 DNS';
+  String get desktopSecAppearance => isEn ? 'Appearance & Language' : '外观与语言';
+  String get desktopSecWindowsIntegration =>
+      isEn ? 'Windows Integration' : 'Windows 系统集成';
+  String get desktopSecAboutUpdates => isEn ? 'About & Updates' : '关于与更新';
+  String get desktopCopyProxyEnv =>
+      isEn ? 'Copy Terminal Proxy Env' : '复制终端代理环境变量';
+  String get desktopCopiedProxyEnv =>
+      isEn ? 'Proxy env command copied' : '已复制终端代理环境变量命令';
+  String get desktopSave => isEn ? 'Save' : '保存';
+  String get desktopUpdateAvailable => isEn ? 'Update Available' : '发现新版本';
+  String get desktopUntested => isEn ? 'Untested' : '未测速';
+  String get desktopAdBlockBlockedMetric => isEn ? 'Blocked' : '已拦截';
+  String get desktopRulesCountUnit => isEn ? 'rules' : '条规则';
+  String get desktopNodesUnit => isEn ? 'nodes' : '个节点';
+  String get desktopUsedTraffic => isEn ? 'Used' : '已用';
+  String get desktopExpiresPrefix => isEn ? 'Expires' : '到期';
+  String get desktopNoActiveConnections =>
+      isEn ? 'No Active Connections' : '暂无活跃连接';
+  String get desktopConnectFirstHint =>
+      isEn ? 'Connect proxy to view live data' : '连接代理后即可查看实时数据';
+  String get desktopElevatedReady => isEn ? 'Admin' : '已授权';
+  String get desktopNeedsAdmin => isEn ? 'Needs Admin' : '需管理员';
+  String get desktopThemeSystem => isEn ? 'System' : '跟随系统';
+  String get desktopThemeLight => isEn ? 'Light' : '浅色';
+  String get desktopThemeDark => isEn ? 'Dark' : '深色';
+  String get privacyPolicyTitle => isEn ? 'Privacy Policy' : '隐私政策';
+
   /// Translates common Clash / ACL4SSR strategy group names for display when English UI is active,
   /// while leaving custom leaf server names (e.g., `SG-WS-443`) untouched.
   String localizeGroupName(String raw) {

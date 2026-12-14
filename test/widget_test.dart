@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,6 +30,27 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+
+    if (Platform.isWindows) {
+      expect(find.text('Connect'), findsWidgets);
+      expect(find.text('Proxies'), findsOneWidget);
+      expect(find.text('Profiles'), findsOneWidget);
+      expect(find.text('Connections'), findsOneWidget);
+      expect(find.text('Logs'), findsOneWidget);
+      expect(find.text('Rules'), findsOneWidget);
+      expect(find.text('Settings'), findsOneWidget);
+      expect(find.text('Tap to Connect'), findsOneWidget);
+
+      await tester.tap(find.text('Proxies'));
+      await tester.pumpAndSettle();
+      expect(find.text('Test All'), findsOneWidget);
+
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
+      expect(find.text('TUN Virtual NIC'), findsOneWidget);
+      expect(find.text('NETWORK & ROUTING'), findsOneWidget);
+      return;
+    }
 
     expect(find.text('Connect'), findsOneWidget);
     expect(find.text('Proxies'), findsOneWidget);
@@ -72,6 +94,25 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+
+    if (Platform.isWindows) {
+      expect(find.text('连接').evaluate().length, greaterThanOrEqualTo(2));
+      expect(find.text('节点'), findsOneWidget);
+      expect(find.text('订阅'), findsOneWidget);
+      expect(find.text('日志'), findsOneWidget);
+      expect(find.text('规则'), findsOneWidget);
+      expect(find.text('设置'), findsOneWidget);
+      expect(find.text('点击连接'), findsOneWidget);
+
+      await tester.tap(find.text('节点'));
+      await tester.pumpAndSettle();
+      expect(find.text('全部测速'), findsOneWidget);
+
+      await tester.tap(find.text('设置'));
+      await tester.pumpAndSettle();
+      expect(find.text('TUN 虚拟网卡模式'), findsOneWidget);
+      return;
+    }
 
     expect(find.text('连接'), findsOneWidget);
     expect(find.text('节点'), findsOneWidget);
