@@ -10,6 +10,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.1.2] - 2026-12-14
+
+### Changed
+- **Windows Immersive Title Bar**: Extended the Win32 client area into the title bar (`WM_NCCALCSIZE`, `DwmExtendFrameIntoClientArea`, `DWMWA_WINDOW_CORNER_PREFERENCE`, and `WM_NCHITTEST` top-edge pass-through) with native Windows 11 rounded corners, drag/double-click maximize, synced DWM dark mode, and custom caption buttons.
+- **Windows Desktop Control System**: Replaced raw Material `DropdownButton`, `PopupMenuButton`, `AlertDialog`, and the Logs `Checkbox` with frosted-glass `DesktopSelect`, `DesktopMenuButton`, `DesktopTogglePill` (for Auto-scroll), sliding-thumb `DesktopSegmentedControl`, `DesktopDialog`, and bottom-aligned desktop glass toasts.
+- **Crisp Windows Typography**: Configured `flutter_localizations`, explicit `MaterialApp.locale` binding, Windows `Microsoft YaHei UI` / `Segoe UI` and `Cascadia Mono` font stacks, integer font sizes, and stronger light-mode text contrast.
+
+### Fixed
+- **Chinese Localization Completeness**: Eliminated English tooltips (`Show menu`), mixed `规则 Rule` status badges, `ALL` log level labels, duplicate `跟随系统 ▾` arrows in Settings, and mobile yellow styling in the Windows OTA update dialog.
+
+---
+
 ## [1.1.1] - 2026-12-14
 
 ### Changed
