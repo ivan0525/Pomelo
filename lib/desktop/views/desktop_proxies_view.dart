@@ -139,7 +139,7 @@ class _DesktopProxiesViewState extends ConsumerState<DesktopProxiesView> {
               ),
               const SizedBox(width: 10),
               SizedBox(
-                width: 214,
+                width: 244,
                 child: DesktopSegmentedControl<_ProxySortMode>(
                   prominentSelection: true,
                   items: [

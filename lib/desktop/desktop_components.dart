@@ -148,7 +148,7 @@ class _DesktopGlassButtonState extends State<DesktopGlassButton> {
           ),
           child: IconTheme(
             data: IconThemeData(color: fg, size: 15),
-            child: DefaultTextStyle(
+            child: DefaultTextStyle.merge(
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
