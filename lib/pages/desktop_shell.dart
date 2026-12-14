@@ -318,11 +318,6 @@ class _DesktopTopBar extends StatelessWidget {
     return Container(
       height: 54,
       padding: const EdgeInsets.symmetric(horizontal: 24),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: p.borderSubtle.withValues(alpha: 0.7)),
-        ),
-      ),
       alignment: Alignment.centerLeft,
       child: Text(
         title,
