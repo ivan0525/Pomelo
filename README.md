@@ -10,7 +10,7 @@
 [![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20iOS%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)](#下载与安装)
 [![Core](https://img.shields.io/badge/Core-mihomo%20v1.19.34-orange.svg)](https://github.com/MetaCubeX/mihomo)
 
-[简体中文](#简体中文) · [English](#english) · [Releases](https://github.com/ivan0525/Pomelo/releases) · [Privacy Policy](https://ivan0525.github.io/Pomelo/privacy.html)
+[官方网站 / Website](https://pomelo.pomelodo.com/) · [简体中文](#简体中文) · [English](#english) · [Releases](https://github.com/ivan0525/Pomelo/releases) · [Privacy Policy](https://pomelo.pomelodo.com/privacy.html)
 
 </div>
 
@@ -166,7 +166,7 @@ Pomelo/
 ### 隐私与免责声明
 
 - **纯本地工具**：Pomelo 为开源客户端软件，不内置任何代理节点或服务器，不提供任何网络代理服务。
-- **零数据收集**：应用所有配置、订阅与流量均在本地设备处理，不收集、存储或上传任何用户身份信息、流量日志或使用遥测。详情请参阅 [PRIVACY.md](./PRIVACY.md) 或在线访问 [Privacy Policy](https://ivan0525.github.io/Pomelo/privacy.html)。
+- **零数据收集**：应用所有配置、订阅与流量均在本地设备处理，不收集、存储或上传任何用户身份信息、流量日志或使用遥测。详情请参阅 [PRIVACY.md](./PRIVACY.md) 或在线访问 [Privacy Policy](https://pomelo.pomelodo.com/privacy.html)。
 - **合规使用**：请严格遵守您所在国家及地区的法律法规，合法使用本软件。
 
 ### 致谢与开源许可
@@ -260,7 +260,7 @@ flutter test
 ### Privacy & Disclaimer
 
 - **Client-Only Software**: Pomelo does not include any built-in proxy servers, subscriptions, or VPN services.
-- **Zero Telemetry**: All profiles, routing, and traffic are processed locally on-device with zero data collection. See [PRIVACY.md](./PRIVACY.md) or the hosted [Privacy Policy](https://ivan0525.github.io/Pomelo/privacy.html) for details.
+- **Zero Telemetry**: All profiles, routing, and traffic are processed locally on-device with zero data collection. See [PRIVACY.md](./PRIVACY.md) or the hosted [Privacy Policy](https://pomelo.pomelodo.com/privacy.html) for details.
 - Users are solely responsible for complying with applicable local laws and regulations.
 
 ### Acknowledgements & License

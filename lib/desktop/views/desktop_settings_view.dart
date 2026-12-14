@@ -1136,7 +1136,7 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                                 () => ref
                                     .read(vpnBridgeProvider)
                                     .openExternalUrl(
-                                      'https://ivan0525.github.io/Pomelo/privacy.html',
+                                      'https://pomelo.pomelodo.com/privacy.html',
                                     ),
                               ),
                             ],

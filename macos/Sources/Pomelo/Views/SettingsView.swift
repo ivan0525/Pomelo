@@ -291,7 +291,7 @@ public struct SettingsView: View {
                         HStack(spacing: 12) {
                             Link("GitHub (ivan0525/Pomelo)", destination: URL(string: "https://github.com/ivan0525/Pomelo")!)
                             Text("·").foregroundStyle(palette.textMuted)
-                            Link(s.isEn ? "Privacy Policy" : "隐私政策", destination: URL(string: "https://ivan0525.github.io/Pomelo/privacy.html")!)
+                            Link(s.isEn ? "Privacy Policy" : "隐私政策", destination: URL(string: "https://pomelo.pomelodo.com/privacy.html")!)
                             Spacer()
                             Text("GPL-3.0")
                                 .font(.caption2.weight(.semibold))
