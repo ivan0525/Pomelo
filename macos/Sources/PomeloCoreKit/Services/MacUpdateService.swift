@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import os
 
 public struct MacReleaseAsset: Equatable, Sendable {
     public let name: String
@@ -74,7 +75,7 @@ public final class MacUpdateService: @unchecked Sendable {
         } else {
             let cfg = URLSessionConfiguration.default
             cfg.timeoutIntervalForRequest = 15
-            cfg.timeoutIntervalForResource = 120
+            cfg.timeoutIntervalForResource = 600
             self.session = URLSession(configuration: cfg)
         }
     }
@@ -243,10 +244,17 @@ public final class MacUpdateService: @unchecked Sendable {
     public func downloadAndVerifyInstaller(
         release: AppReleaseInfo,
         destinationDirectory: URL,
-        onProgress: (@Sendable (Int64, Int64?) -> Void)? = nil
+        onProgress: (@Sendable (Int64, Int64?) -> Void)? = nil,
+        onVerifying: (@Sendable () -> Void)? = nil
     ) async throws -> URL {
         guard let asset = release.macAsset else {
             throw UpdateVerificationError.missingAsset
+        }
+        guard !asset.name.isEmpty,
+              URL(fileURLWithPath: asset.name).lastPathComponent == asset.name,
+              asset.name != ".",
+              asset.name != ".." else {
+            throw UpdateVerificationError.invalidURL("Invalid installer asset filename.")
         }
         guard let assetURL = URL(string: asset.downloadURL), assetURL.scheme?.lowercased() == "https" else {
             throw UpdateVerificationError.invalidURL("Installer download URL must use HTTPS.")
@@ -269,6 +277,8 @@ public final class MacUpdateService: @unchecked Sendable {
             )
         }
 
+        try Task.checkCancellation()
+
         // 2. Download installer file
         try FileManager.default.createDirectory(at: destinationDirectory, withIntermediateDirectories: true)
         let targetURL = destinationDirectory.appendingPathComponent(asset.name, isDirectory: false)
@@ -281,15 +291,20 @@ public final class MacUpdateService: @unchecked Sendable {
             expectedTotal: asset.sizeBytes > 0 ? asset.sizeBytes : nil,
             onProgress: onProgress
         )
+        defer { try? FileManager.default.removeItem(at: tempFileURL) }
+
         guard let dlHttp = dlResp as? HTTPURLResponse, (200...299).contains(dlHttp.statusCode) else {
-            try? FileManager.default.removeItem(at: tempFileURL)
             throw UpdateVerificationError.downloadFailed("Failed to download \(asset.name).")
         }
 
+        try Task.checkCancellation()
+
         // 3. Stream SHA-256 verification
-        let actualHash = try Self.computeFileSHA256(url: tempFileURL)
+        onVerifying?()
+        let actualHash = try await Task.detached(priority: .userInitiated) {
+            try Self.computeFileSHA256(url: tempFileURL)
+        }.value
         guard actualHash == expectedHash else {
-            try? FileManager.default.removeItem(at: tempFileURL)
             throw UpdateVerificationError.checksumMismatch(expected: expectedHash, actual: actualHash)
         }
 
@@ -316,32 +331,117 @@ public final class MacUpdateService: @unchecked Sendable {
         expectedTotal: Int64?,
         onProgress: (@Sendable (Int64, Int64?) -> Void)?
     ) async throws -> (URL, URLResponse) {
-        let (asyncBytes, response) = try await session.bytes(from: url)
-        let total = response.expectedContentLength > 0 ? response.expectedContentLength : expectedTotal
         let tmpURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("pomelo-dl-\(UUID().uuidString).part")
-        FileManager.default.createFile(atPath: tmpURL.path, contents: nil)
-        let handle = try FileHandle(forWritingTo: tmpURL)
-        defer { try? handle.close() }
-
-        var received: Int64 = 0
-        var buffer = Data()
-        buffer.reserveCapacity(65536)
-
-        for try await byte in asyncBytes {
-            buffer.append(byte)
-            if buffer.count >= 32768 {
-                try handle.write(contentsOf: buffer)
-                received += Int64(buffer.count)
-                buffer.removeAll(keepingCapacity: true)
-                onProgress?(received, total)
+        let task = session.downloadTask(with: url)
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let delegate = DownloadTaskCoordinator(
+                    destinationURL: tmpURL,
+                    expectedTotal: expectedTotal,
+                    onProgress: onProgress,
+                    continuation: continuation
+                )
+                task.delegate = delegate
+                task.resume()
             }
+        } onCancel: {
+            task.cancel()
         }
-        if !buffer.isEmpty {
-            try handle.write(contentsOf: buffer)
-            received += Int64(buffer.count)
-            onProgress?(received, total)
+    }
+}
+
+private final class DownloadTaskCoordinator: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    private struct State: Sendable {
+        var lastBytes: Int64 = 0
+        var lastInstant: ContinuousClock.Instant = .now
+        var moveError: (any Error)?
+        var movedFile = false
+        var continuation: CheckedContinuation<(URL, URLResponse), Error>?
+    }
+
+    private let destinationURL: URL
+    private let expectedTotal: Int64?
+    private let onProgress: (@Sendable (Int64, Int64?) -> Void)?
+    private let state: OSAllocatedUnfairLock<State>
+
+    init(
+        destinationURL: URL,
+        expectedTotal: Int64?,
+        onProgress: (@Sendable (Int64, Int64?) -> Void)?,
+        continuation: CheckedContinuation<(URL, URLResponse), Error>
+    ) {
+        self.destinationURL = destinationURL
+        self.expectedTotal = expectedTotal
+        self.onProgress = onProgress
+        self.state = OSAllocatedUnfairLock(initialState: State(continuation: continuation))
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didWriteData bytesWritten: Int64,
+        totalBytesWritten: Int64,
+        totalBytesExpectedToWrite: Int64
+    ) {
+        guard let onProgress else { return }
+        let total = totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : expectedTotal
+        let finished = total.map { totalBytesWritten >= $0 } ?? false
+        let now = ContinuousClock.now
+        let shouldEmit = state.withLock { current -> Bool in
+            if finished || current.lastBytes == 0
+                || totalBytesWritten - current.lastBytes >= 65536
+                || now - current.lastInstant >= .milliseconds(50) {
+                current.lastBytes = totalBytesWritten
+                current.lastInstant = now
+                return true
+            }
+            return false
         }
-        return (tmpURL, response)
+        if shouldEmit {
+            onProgress(totalBytesWritten, total)
+        }
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didFinishDownloadingTo location: URL
+    ) {
+        do {
+            if FileManager.default.fileExists(atPath: destinationURL.path) {
+                try? FileManager.default.removeItem(at: destinationURL)
+            }
+            try FileManager.default.moveItem(at: location, to: destinationURL)
+            state.withLock { $0.movedFile = true }
+        } catch {
+            state.withLock { $0.moveError = error }
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
+        let outcome = state.withLock { current -> (CheckedContinuation<(URL, URLResponse), Error>?, (any Error)?, Bool) in
+            let cont = current.continuation
+            current.continuation = nil
+            return (cont, current.moveError, current.movedFile)
+        }
+        guard let continuation = outcome.0 else { return }
+
+        if let error {
+            try? FileManager.default.removeItem(at: destinationURL)
+            continuation.resume(throwing: error)
+            return
+        }
+        if let moveError = outcome.1 {
+            try? FileManager.default.removeItem(at: destinationURL)
+            continuation.resume(throwing: moveError)
+            return
+        }
+        guard outcome.2, let response = task.response else {
+            try? FileManager.default.removeItem(at: destinationURL)
+            continuation.resume(throwing: URLError(.badServerResponse))
+            return
+        }
+        continuation.resume(returning: (destinationURL, response))
     }
 }

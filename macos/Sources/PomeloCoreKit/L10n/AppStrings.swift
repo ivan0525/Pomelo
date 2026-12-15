@@ -272,12 +272,54 @@ public struct AppStrings: Sendable {
     public var updateAvailableTitle: String { isEn ? "Update Available" : "发现新版本" }
     public var viewReleaseNotes: String { isEn ? "Release Notes" : "更新说明" }
     public var downloadVerifiedDmg: String { isEn ? "Download & Verify DMG" : "下载并校验 DMG 安装包" }
+    public var updateAndRestart: String { isEn ? "Update & Restart" : "下载并更新重启" }
+    public var installAndRestart: String { isEn ? "Install & Restart" : "安装并重启" }
     public var downloadingProgress: String { isEn ? "Downloading..." : "正在下载安装包..." }
     public var verifyingSha256: String { isEn ? "Verifying SHA-256 checksum..." : "正在校验 SHA-256 签名..." }
+    public var preparingUpdate: String { isEn ? "Extracting and verifying update..." : "正在解压并校验新版本..." }
+    public var installingUpdate: String { isEn ? "Closing proxy and applying update..." : "正在关闭代理并替换应用..." }
+    public var waitingForAuthorization: String { isEn ? "Waiting for administrator authorization..." : "正在等待管理员授权..." }
     public var verifiedReadyToInstall: String { isEn ? "Verified! Ready to install." : "校验通过，已就绪" }
     public var openInstaller: String { isEn ? "Open Installer" : "打开安装包" }
     public var revealInFinder: String { isEn ? "Reveal in Finder" : "在访达中显示" }
     public var openReleasePage: String { isEn ? "Open GitHub Release" : "前往 GitHub 发布页" }
+    public var updateAuthCancelled: String { isEn ? "Administrator authorization was cancelled. Your connection remains active." : "已取消管理员授权，当前连接保持不变。" }
+    public var updateReadOnlyNotice: String {
+        isEn
+            ? "Pomelo is running from a read-only location. Move it to Applications for one-click updates, or download the installer below."
+            : "当前应用运行在只读位置，移入「应用程序」后即可一键自动更新；现在仍可下载后手动安装。"
+    }
+    public var updateNotAppBundleNotice: String {
+        isEn
+            ? "Automatic replacement is unavailable in unpackaged dev builds. You can still download and verify the installer."
+            : "当前为未打包的开发环境，无法自动替换；仍可下载并校验安装包。"
+    }
+    public var updateManualFallbackHint: String {
+        isEn
+            ? "Open the verified installer, quit Pomelo completely, then drag Pomelo.app into Applications."
+            : "请打开已校验的安装包，完全退出 Pomelo 后将其拖入「应用程序」。"
+    }
+    public func updateAdminPrompt(syncTunHelper: Bool) -> String {
+        if syncTunHelper {
+            return isEn
+                ? "Pomelo needs administrator permission to replace the application and update the TUN virtual network helper."
+                : "Pomelo 需要管理员权限以替换应用并同步更新 TUN 虚拟网卡服务组件。"
+        }
+        return isEn
+            ? "Pomelo needs administrator permission to replace the application in its install folder."
+            : "Pomelo 需要管理员权限以替换安装目录中的应用。"
+    }
+    public func updateSucceededToast(version: String) -> String {
+        isEn ? "Updated to v\(version)" : "已更新至 v\(version)"
+    }
+    public func updateSucceededTunWarningToast(version: String) -> String {
+        isEn
+            ? "Updated to v\(version). Re-authorize TUN in Settings to refresh the helper."
+            : "已更新至 v\(version)，请在设置中重新授权以同步 TUN 组件。"
+    }
+    public func updateFailedToast(detail: String) -> String {
+        isEn ? "Automatic update failed: \(detail)" : "自动更新失败：\(detail)"
+    }
 
     // Menu Bar
     public var openMainWindow: String { isEn ? "Open Pomelo" : "打开 Pomelo 主窗口" }

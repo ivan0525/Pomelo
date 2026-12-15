@@ -3,6 +3,23 @@ import Foundation
 import Testing
 @testable import PomeloCoreKit
 
+private final class LockedFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+
+    func set() {
+        lock.lock()
+        value = true
+        lock.unlock()
+    }
+
+    func get() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
+}
+
 private final class OtaMockURLProtocol: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var handler: (@Sendable (URLRequest) throws -> (HTTPURLResponse, Data))?
 
@@ -101,8 +118,36 @@ struct MacUpdateServiceTests {
             return (http, payload)
         }
 
-        let downloaded = try await service.downloadAndVerifyInstaller(release: release, destinationDirectory: tmpDir)
+        let progressFlag = LockedFlag()
+        let verifyingFlag = LockedFlag()
+        let downloaded = try await service.downloadAndVerifyInstaller(
+            release: release,
+            destinationDirectory: tmpDir,
+            onProgress: { received, _ in
+                if received > 0 { progressFlag.set() }
+            },
+            onVerifying: {
+                verifyingFlag.set()
+            }
+        )
         #expect(FileManager.default.fileExists(atPath: downloaded.path))
+        #expect(verifyingFlag.get() == true)
+        #expect(progressFlag.get() == true)
+
+        // Reject path-traversal asset names
+        let badRelease = AppReleaseInfo(
+            version: "1.0.9",
+            tagName: "v1.0.9",
+            htmlURL: "https://github.com/ivan0525/Pomelo/releases/tag/v1.0.9",
+            macAsset: MacReleaseAsset(
+                name: "../evil.dmg",
+                downloadURL: "https://github.com/ivan0525/Pomelo/releases/download/v1.0.9/evil.dmg"
+            ),
+            sha256SumsURL: "https://github.com/ivan0525/Pomelo/releases/download/v1.0.9/SHA256SUMS-macos.txt"
+        )
+        await #expect(throws: UpdateVerificationError.self) {
+            _ = try await service.downloadAndVerifyInstaller(release: badRelease, destinationDirectory: tmpDir)
+        }
 
         // Tampered checksum check
         OtaMockURLProtocol.handler = { req in

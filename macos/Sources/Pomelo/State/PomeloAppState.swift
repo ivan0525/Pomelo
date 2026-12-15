@@ -207,6 +207,7 @@ public final class PomeloAppState {
     // MARK: - Bootstrap & Streams
 
     private func bootstrapAsync() async {
+        consumePendingUpdateResult()
         if let v = await coreManager.getCoreVersion() {
             coreVersion = v
         }
@@ -466,6 +467,15 @@ public final class PomeloAppState {
     public func shutdownSynchronously() {
         stopTelemetryStreams()
         coreManager.terminateSynchronously()
+    }
+
+    /// Gracefully stops the core process and clears any leftover loopback system proxy
+    /// before terminating for an in-place OTA update.
+    public func prepareForSelfUpdateExit() async {
+        connectGeneration &+= 1
+        stopTelemetryStreams()
+        await coreManager.stop()
+        await coreManager.clearStaleLoopbackSystemProxy()
     }
 
     // MARK: - Proxies & Latency
@@ -1551,6 +1561,24 @@ public final class PomeloAppState {
     }
 
     // MARK: - Updates & Utilities
+
+    public var updatesDirectoryURL: URL {
+        storage.baseDirectory.appendingPathComponent("updates", isDirectory: true)
+    }
+
+    public func consumePendingUpdateResult() {
+        guard let result = MacUpdateInstaller.consumePendingResult(updatesDirectory: updatesDirectoryURL) else {
+            return
+        }
+        switch result {
+        case .succeeded(let version):
+            showToast(strings.updateSucceededToast(version: version))
+        case .succeededWithTunWarning(let version):
+            showToast(strings.updateSucceededTunWarningToast(version: version), isError: true)
+        case .failed(_, let message):
+            showToast(strings.updateFailedToast(detail: message), isError: true)
+        }
+    }
 
     public func checkForUpdates(silent: Bool) async {
         guard !isCheckingUpdates else { return }
