@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import Foundation
 import Observation
 import PomeloCoreKit
@@ -476,6 +477,32 @@ public final class PomeloAppState {
         stopTelemetryStreams()
         await coreManager.stop()
         await coreManager.clearStaleLoopbackSystemProxy()
+    }
+
+    /// Ends attached modal sheets (which otherwise make AppKit abort `NSApp.terminate(_:)`)
+    /// and exits the app after `prepareForSelfUpdateExit()` has already stopped `pomelo-core`.
+    public func terminateForSelfUpdate() {
+        showUpdateSheet = false
+        for window in NSApp.windows {
+            for sheet in window.sheets {
+                window.endSheet(sheet)
+                sheet.orderOut(nil)
+            }
+        }
+        if NSApp.modalWindow != nil {
+            NSApp.abortModal()
+        }
+        DispatchQueue.main.async {
+            NSApp.terminate(nil)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            NSApp.terminate(nil)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+            self.shutdownSynchronously()
+            UserDefaults.standard.synchronize()
+            Darwin.exit(0)
+        }
     }
 
     // MARK: - Proxies & Latency

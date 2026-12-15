@@ -353,7 +353,7 @@ public struct MacOtaUpdateSheet: View {
                         isHandingOffToHelper = true
                         stage = .installing
                         await appState.prepareForSelfUpdateExit()
-                        NSApp.terminate(nil)
+                        appState.terminateForSelfUpdate()
                     case .cancelled:
                         stage = .error(
                             message: appState.strings.updateAuthCancelled,
@@ -378,7 +378,7 @@ public struct MacOtaUpdateSheet: View {
                     switch launchResult {
                     case .launched:
                         isHandingOffToHelper = true
-                        NSApp.terminate(nil)
+                        appState.terminateForSelfUpdate()
                     case .cancelled:
                         stage = .error(
                             message: appState.strings.updateAuthCancelled,

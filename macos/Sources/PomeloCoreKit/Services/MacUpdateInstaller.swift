@@ -588,10 +588,12 @@ public enum MacUpdateInstaller: Sendable {
     ) -> MacUpdateLaunchResult {
         let fm = FileManager.default
         let statusFileURL = updatesDirectory.appendingPathComponent(statusFileName, isDirectory: false)
-        try? fm.removeItem(at: statusFileURL)
-
         let swapScriptURL = staged.stagingDirectory.appendingPathComponent("swap.sh", isDirectory: false)
         let logFileURL = staged.stagingDirectory.appendingPathComponent("update.log", isDirectory: false)
+        let pidFileURL = staged.stagingDirectory.appendingPathComponent("helper.pid", isDirectory: false)
+        try? fm.removeItem(at: statusFileURL)
+        try? fm.removeItem(at: logFileURL)
+        try? fm.removeItem(at: pidFileURL)
 
         let swapScript = buildSwapScript(
             staged: staged,
@@ -601,7 +603,8 @@ public enum MacUpdateInstaller: Sendable {
             launchUID: launchUID,
             launchGID: launchGID,
             tunHelperPath: tunHelperPath,
-            waitTimeoutSeconds: waitTimeoutSeconds
+            waitTimeoutSeconds: waitTimeoutSeconds,
+            pidFileURL: staged.willRequestElevation ? pidFileURL : nil
         )
 
         do {
@@ -611,11 +614,13 @@ public enum MacUpdateInstaller: Sendable {
             return .failed("Unable to write update script: \(error.localizedDescription)")
         }
 
-        let swapQ = TunPermissionService.shellSingleQuoted(swapScriptURL.path)
-        let logQ = TunPermissionService.shellSingleQuoted(logFileURL.path)
-
         if staged.willRequestElevation {
-            let shellCmd = "/usr/bin/nohup /bin/sh \(swapQ) --wait --relaunch >>\(logQ) 2>&1 </dev/null &"
+            let shellCmd = buildDetachedLaunchCommand(
+                scriptURL: swapScriptURL,
+                arguments: ["--wait", "--relaunch"],
+                logFileURL: logFileURL,
+                pidFileURL: pidFileURL
+            )
             let appleScript = """
             do shell script "\(TunPermissionService.appleScriptStringEscaped(shellCmd))" with administrator privileges with prompt "\(TunPermissionService.appleScriptStringEscaped(adminPrompt))"
             """
@@ -624,8 +629,10 @@ public enum MacUpdateInstaller: Sendable {
                 if isUserCancelled(stderr: res.stderr) {
                     return .cancelled
                 }
-                let detail = res.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-                return .failed(detail.isEmpty ? "Administrator authorization failed." : detail)
+                let stderrDetail = res.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+                let logDetail = readLogTail(logFileURL)
+                let detail = [stderrDetail, logDetail].filter { !$0.isEmpty }.joined(separator: "\n")
+                return .failed(detail.isEmpty ? "Administrator authorization or update helper startup failed." : detail)
             }
             return .launched
         }
@@ -638,7 +645,8 @@ public enum MacUpdateInstaller: Sendable {
             version: staged.version,
             adminPrompt: adminPrompt,
             parentPID: parentPID,
-            waitTimeoutSeconds: waitTimeoutSeconds
+            waitTimeoutSeconds: waitTimeoutSeconds,
+            pidFileURL: pidFileURL
         )
 
         do {
@@ -648,10 +656,15 @@ public enum MacUpdateInstaller: Sendable {
             return .failed("Unable to write update runner: \(error.localizedDescription)")
         }
 
-        let runnerQ = TunPermissionService.shellSingleQuoted(runnerScriptURL.path)
+        let launchCmd = buildDetachedLaunchCommand(
+            scriptURL: runnerScriptURL,
+            arguments: [],
+            logFileURL: logFileURL,
+            pidFileURL: pidFileURL
+        )
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/bin/sh")
-        proc.arguments = ["-c", "/usr/bin/nohup /bin/sh \(runnerQ) >>\(logQ) 2>&1 </dev/null &"]
+        proc.arguments = ["-c", launchCmd]
         proc.standardInput = FileHandle.nullDevice
         proc.standardOutput = FileHandle.nullDevice
         proc.standardError = FileHandle.nullDevice
@@ -660,12 +673,40 @@ public enum MacUpdateInstaller: Sendable {
             try proc.run()
             proc.waitUntilExit()
             if proc.terminationStatus != 0 {
-                return .failed("Update helper exited prematurely (code \(proc.terminationStatus)).")
+                let logDetail = readLogTail(logFileURL)
+                let fallback = "Update helper failed to start (code \(proc.terminationStatus))."
+                return .failed(logDetail.isEmpty ? fallback : logDetail)
             }
             return .launched
         } catch {
             return .failed(error.localizedDescription)
         }
+    }
+
+    internal static func buildDetachedLaunchCommand(
+        scriptURL: URL,
+        arguments: [String],
+        logFileURL: URL,
+        pidFileURL: URL
+    ) -> String {
+        let q = TunPermissionService.shellSingleQuoted
+        let invocation = ([scriptURL.path] + arguments).map(q).joined(separator: " ")
+        let logQ = q(logFileURL.path)
+        let pidQ = q(pidFileURL.path)
+        // Avoid `/usr/bin/nohup`: inside `com.apple.security.authtrampoline` (system
+        // launchd domain), macOS `nohup` calls `_vprocmgr_detach_from_console` and
+        // aborts with "can't detach from console: No such process" before exec'ing.
+        return "trap '' HUP; (/bin/sh \(invocation) >>\(logQ) 2>&1 </dev/null &) </dev/null >/dev/null 2>&1; i=0; while [ ! -s \(pidQ) ] && [ \"$i\" -lt 40 ]; do /bin/sleep 0.05; i=$((i+1)); done; [ -s \(pidQ) ]"
+    }
+
+    private static func readLogTail(_ url: URL) -> String {
+        guard let raw = try? String(contentsOf: url, encoding: .utf8) else { return "" }
+        return raw
+            .split(whereSeparator: \.isNewline)
+            .suffix(5)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
     }
 
     internal static func buildSwapScript(
@@ -677,6 +718,7 @@ public enum MacUpdateInstaller: Sendable {
         launchGID: gid_t,
         tunHelperPath: String,
         waitTimeoutSeconds: Int,
+        pidFileURL: URL? = nil,
         relaunchCommandOverride: String? = nil
     ) -> String {
         let q = TunPermissionService.shellSingleQuoted
@@ -686,6 +728,7 @@ public enum MacUpdateInstaller: Sendable {
         let stagingDirQ = q(staged.stagingDirectory.path)
         let statusQ = q(statusFileURL.path)
         let logQ = q(logFileURL.path)
+        let pidFileQ = q(pidFileURL?.path ?? "")
         let versionQ = q(staged.version.replacingOccurrences(of: "\n", with: " "))
         let tunPathQ = q(tunHelperPath)
         let tunDirQ = q(URL(fileURLWithPath: tunHelperPath).deletingLastPathComponent().path)
@@ -699,11 +742,11 @@ public enum MacUpdateInstaller: Sendable {
         } else {
             relaunchBody = """
               if [ "$(/usr/bin/id -u)" -eq 0 ] && [ "$LAUNCH_UID" -ne 0 ]; then
-                if ! /bin/launchctl asuser "$LAUNCH_UID" /usr/bin/sudo -n -H -u "#$LAUNCH_UID" /usr/bin/open "$TARGET_APP" >/dev/null 2>&1; then
-                  /bin/launchctl asuser "$LAUNCH_UID" /usr/bin/open "$TARGET_APP" >/dev/null 2>&1 || true
+                if ! /bin/launchctl asuser "$LAUNCH_UID" /usr/bin/sudo -n -H -u "#$LAUNCH_UID" /usr/bin/open "$TARGET_APP"; then
+                  /bin/launchctl asuser "$LAUNCH_UID" /usr/bin/open "$TARGET_APP" || true
                 fi
               else
-                /usr/bin/open "$TARGET_APP" >/dev/null 2>&1 || true
+                /usr/bin/open "$TARGET_APP" || true
               fi
             """
         }
@@ -712,6 +755,10 @@ public enum MacUpdateInstaller: Sendable {
         #!/bin/sh
         trap '' HUP
         PATH="/usr/bin:/bin:/usr/sbin:/sbin"
+        PID_FILE=\(pidFileQ)
+        if [ -n "$PID_FILE" ]; then
+          printf '%s\\n' "$$" > "$PID_FILE" 2>/dev/null || true
+        fi
 
         TARGET_APP=\(targetQ)
         STAGED_APP=\(stagedAppQ)
@@ -912,12 +959,14 @@ public enum MacUpdateInstaller: Sendable {
         version: String,
         adminPrompt: String,
         parentPID: pid_t,
-        waitTimeoutSeconds: Int
+        waitTimeoutSeconds: Int,
+        pidFileURL: URL? = nil
     ) -> String {
         let q = TunPermissionService.shellSingleQuoted
         let swapQ = q(swapScriptURL.path)
         let targetQ = q(targetAppURL.path)
         let statusQ = q(statusFileURL.path)
+        let pidFileQ = q(pidFileURL?.path ?? "")
         let versionQ = q(version.replacingOccurrences(of: "\n", with: " "))
         let elevatedCmd = TunPermissionService.appleScriptStringEscaped("/bin/sh \(swapQ)")
         let promptEscaped = TunPermissionService.appleScriptStringEscaped(adminPrompt)
@@ -929,6 +978,10 @@ public enum MacUpdateInstaller: Sendable {
         #!/bin/sh
         trap '' HUP
         PATH="/usr/bin:/bin:/usr/sbin:/sbin"
+        PID_FILE=\(pidFileQ)
+        if [ -n "$PID_FILE" ]; then
+          printf '%s\\n' "$$" > "$PID_FILE" 2>/dev/null || true
+        fi
 
         SWAP_SCRIPT=\(swapQ)
         TARGET_APP=\(targetQ)
@@ -960,7 +1013,7 @@ public enum MacUpdateInstaller: Sendable {
           fi
         fi
 
-        /usr/bin/open "$TARGET_APP" >/dev/null 2>&1 || true
+        /usr/bin/open "$TARGET_APP" || true
         exit "$rc"
         """
     }

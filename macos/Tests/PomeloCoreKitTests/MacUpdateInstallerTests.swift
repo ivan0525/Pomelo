@@ -522,4 +522,64 @@ struct MacUpdateInstallerTests {
         #expect(failed == .failed(version: "1.2.0", message: "Disk full"))
         #expect(fm.fileExists(atPath: freshStaging.path))
     }
+
+    @Test("Detached launch command avoids nohup, verifies PID handshake, and returns without waiting")
+    func detachedLaunchHandshake() throws {
+        let root = try Self.makeTempDir(prefix: "pomelo detach's test")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fm = FileManager.default
+
+        let scriptURL = root.appendingPathComponent("worker.sh", isDirectory: false)
+        let logURL = root.appendingPathComponent("update.log", isDirectory: false)
+        let pidURL = root.appendingPathComponent("helper.pid", isDirectory: false)
+        let doneURL = root.appendingPathComponent("done.txt", isDirectory: false)
+
+        let worker = """
+        #!/bin/sh
+        trap '' HUP
+        printf '%s\\n' "$$" > \(TunPermissionService.shellSingleQuoted(pidURL.path))
+        /bin/sleep 0.8
+        printf 'done' > \(TunPermissionService.shellSingleQuoted(doneURL.path))
+        """
+        try worker.write(to: scriptURL, atomically: true, encoding: .utf8)
+        try fm.setAttributes([.posixPermissions: NSNumber(value: 0o700)], ofItemAtPath: scriptURL.path)
+
+        let cmd = MacUpdateInstaller.buildDetachedLaunchCommand(
+            scriptURL: scriptURL,
+            arguments: ["--wait", "--relaunch"],
+            logFileURL: logURL,
+            pidFileURL: pidURL
+        )
+        #expect(!cmd.contains("nohup"))
+
+        let start = ContinuousClock.now
+        let (code, _, err) = try Self.run("/bin/sh", ["-c", cmd])
+        let elapsed = ContinuousClock.now - start
+        #expect(code == 0, "detached launch failed: \(err)")
+        #expect(elapsed < .milliseconds(700))
+        #expect(fm.fileExists(atPath: pidURL.path))
+        #expect(!fm.fileExists(atPath: doneURL.path))
+
+        // Wait for detached worker to finish independently
+        let deadline = Date().addingTimeInterval(3.0)
+        while !fm.fileExists(atPath: doneURL.path) && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        #expect(fm.fileExists(atPath: doneURL.path))
+
+        // A worker that exits without writing the PID file must report failure
+        let failScriptURL = root.appendingPathComponent("fail.sh", isDirectory: false)
+        let failPidURL = root.appendingPathComponent("fail.pid", isDirectory: false)
+        let failLogURL = root.appendingPathComponent("fail.log", isDirectory: false)
+        try "#!/bin/sh\necho boom >&2\nexit 1\n".write(to: failScriptURL, atomically: true, encoding: .utf8)
+        try fm.setAttributes([.posixPermissions: NSNumber(value: 0o700)], ofItemAtPath: failScriptURL.path)
+        let failCmd = MacUpdateInstaller.buildDetachedLaunchCommand(
+            scriptURL: failScriptURL,
+            arguments: [],
+            logFileURL: failLogURL,
+            pidFileURL: failPidURL
+        )
+        let (failCode, _, _) = try Self.run("/bin/sh", ["-c", failCmd])
+        #expect(failCode != 0)
+    }
 }
