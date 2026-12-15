@@ -1,5 +1,6 @@
 (() => {
-  const FALLBACK_TAG = "v1.1.1";
+  const FALLBACK_TAG = "v1.1.5";
+  const FALLBACK_MAC_TAG = "v1.1.6";
   const RELEASE_BASE = "https://github.com/ivan0525/Pomelo/releases/download";
 
   const copy = {
@@ -54,10 +55,10 @@
       dlLead: (tag) =>
         `当前正式版本 ${tag}，所有安装包均由 GitHub Actions 自动构建并发布。`,
       recBadge: "当前设备",
-      macReq: "Apple Silicon 与 Intel 通用版，要求 macOS 15 及以上",
+      macReq: "Apple Silicon 与 Intel 独立包，要求 macOS 15 及以上",
       macNote:
         "原生 SwiftUI 客户端，支持系统代理、菜单栏控制与按需启用 TUN 虚拟网卡。",
-      macBtn: "下载 Universal DMG",
+      macBtn: "下载 Apple Silicon DMG",
       winReq: "Windows 10 / 11 (64 位 x64 安装程序)",
       winNote:
         "与 macOS 同源桌面设计，免管理员即可使用系统代理，支持 Wintun TUN 与应用内 OTA 升级。",
@@ -139,10 +140,10 @@
       dlLead: (tag) =>
         `Current release ${tag}. All installers are built automatically by GitHub Actions.`,
       recBadge: "This device",
-      macReq: "Universal (Apple Silicon & Intel), requires macOS 15+",
+      macReq: "Separate Apple Silicon & Intel builds, requires macOS 15+",
       macNote:
         "Native SwiftUI app with System Proxy, menu bar popover, and optional TUN virtual adapter.",
-      macBtn: "Download Universal DMG",
+      macBtn: "Download Apple Silicon DMG",
       winReq: "Windows 10 / 11 (64-bit x64 installer)",
       winNote:
         "Matches the macOS desktop design. Runs System Proxy without Admin rights, with Wintun TUN and in-app OTA updates.",
@@ -177,8 +178,8 @@
 
   let currentLang = detectInitialLang();
   let currentStage = "light";
-  let currentTag = FALLBACK_TAG;
-  let releaseUrls = buildDefaultUrls(FALLBACK_TAG);
+  let currentTag = FALLBACK_MAC_TAG;
+  let releaseUrls = buildDefaultUrls(FALLBACK_TAG, FALLBACK_MAC_TAG);
   const detectedOS = detectOS();
 
   function detectInitialLang() {
@@ -200,10 +201,11 @@
     return "macos";
   }
 
-  function buildDefaultUrls(tag) {
+  function buildDefaultUrls(tag, macTag = tag) {
     return {
-      mac: `${RELEASE_BASE}/${tag}/Pomelo-${tag}-macos-universal.dmg`,
-      macSha: `${RELEASE_BASE}/${tag}/SHA256SUMS-macos.txt`,
+      macArm: `${RELEASE_BASE}/${macTag}/Pomelo-${macTag}-macos-arm64.dmg`,
+      macX64: `${RELEASE_BASE}/${macTag}/Pomelo-${macTag}-macos-x64.dmg`,
+      macSha: `${RELEASE_BASE}/${macTag}/SHA256SUMS-macos.txt`,
       win: `${RELEASE_BASE}/${tag}/Pomelo-${tag}-windows-x64-setup.exe`,
       winSha: `${RELEASE_BASE}/${tag}/SHA256SUMS-windows.txt`,
       andArm: `${RELEASE_BASE}/${tag}/Pomelo-${tag}-arm64-v8a.apk`,
@@ -215,7 +217,8 @@
 
   function applyDownloadUrls() {
     const map = [
-      ["dlMac", releaseUrls.mac],
+      ["dlMacArm", releaseUrls.macArm],
+      ["dlMacX64", releaseUrls.macX64],
       ["shaMac", releaseUrls.macSha],
       ["dlWin", releaseUrls.win],
       ["shaWin", releaseUrls.winSha],
@@ -231,7 +234,7 @@
     const heroBtn = document.getElementById("heroPrimaryBtn");
     if (heroBtn) {
       const targetByOS = {
-        macos: releaseUrls.mac,
+        macos: "#download",
         windows: releaseUrls.win,
         android: releaseUrls.andArm,
         ios: releaseUrls.ios,
@@ -322,34 +325,44 @@
 
   async function refreshLatestRelease() {
     try {
-      const res = await fetch("https://api.github.com/repos/ivan0525/Pomelo/releases/latest", {
+      const res = await fetch("https://api.github.com/repos/ivan0525/Pomelo/releases?per_page=10", {
         headers: { Accept: "application/vnd.github+json" },
       });
       if (!res.ok) return;
-      const data = await res.json();
-      if (!data || !data.tag_name) return;
+      const list = await res.json();
+      if (!Array.isArray(list)) return;
 
-      const assets = Array.isArray(data.assets) ? data.assets : [];
-      const findUrl = (pattern) => {
+      const releases = list.filter((r) => r && !r.draft && !r.prerelease && r.tag_name);
+      if (!releases.length) return;
+
+      const findInRelease = (release, pattern) => {
+        const assets = release && Array.isArray(release.assets) ? release.assets : [];
         const match = assets.find((a) => a && typeof a.name === "string" && pattern.test(a.name));
         return match ? match.browser_download_url : null;
       };
 
-      const mac = findUrl(/macos.*\.dmg$/i);
-      const win = findUrl(/windows.*setup\.exe$/i);
-      const andArm = findUrl(/arm64-v8a\.apk$/i);
-      if (!mac && !win && !andArm) return;
+      const macRel = releases.find((r) => findInRelease(r, /macos.*\.dmg$/i));
+      const winRel = releases.find((r) => findInRelease(r, /windows.*setup\.exe$/i));
+      const andRel = releases.find((r) => findInRelease(r, /arm64-v8a\.apk$/i));
+      if (!macRel && !winRel && !andRel) return;
 
-      currentTag = data.tag_name;
-      const defaults = buildDefaultUrls(currentTag);
+      currentTag = releases[0].tag_name;
+      const defaults = buildDefaultUrls(
+        (winRel && winRel.tag_name) || (andRel && andRel.tag_name) || FALLBACK_TAG,
+        (macRel && macRel.tag_name) || FALLBACK_MAC_TAG
+      );
+      const macFallback =
+        findInRelease(macRel, /macos-universal\.dmg$/i) || findInRelease(macRel, /macos.*\.dmg$/i);
+
       releaseUrls = {
-        mac: mac || defaults.mac,
-        macSha: findUrl(/SHA256SUMS-macos\.txt$/i) || defaults.macSha,
-        win: win || defaults.win,
-        winSha: findUrl(/SHA256SUMS-windows\.txt$/i) || defaults.winSha,
-        andArm: andArm || defaults.andArm,
-        andX86: findUrl(/x86_64\.apk$/i) || defaults.andX86,
-        andSha: findUrl(/^SHA256SUMS\.txt$/i) || defaults.andSha,
+        macArm: findInRelease(macRel, /macos-arm64\.dmg$/i) || macFallback || defaults.macArm,
+        macX64: findInRelease(macRel, /macos-x64\.dmg$/i) || macFallback || defaults.macX64,
+        macSha: findInRelease(macRel, /SHA256SUMS-macos\.txt$/i) || defaults.macSha,
+        win: findInRelease(winRel, /windows.*setup\.exe$/i) || defaults.win,
+        winSha: findInRelease(winRel, /SHA256SUMS-windows\.txt$/i) || defaults.winSha,
+        andArm: findInRelease(andRel, /arm64-v8a\.apk$/i) || defaults.andArm,
+        andX86: findInRelease(andRel, /x86_64\.apk$/i) || defaults.andX86,
+        andSha: findInRelease(andRel, /^SHA256SUMS\.txt$/i) || defaults.andSha,
         ios: defaults.ios,
       };
       applyDownloadUrls();

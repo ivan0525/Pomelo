@@ -22,8 +22,20 @@ concurrency:
 
 jobs:
   build-macos:
-    name: Build macOS Universal Release
+    name: Build macOS (${{ matrix.label }})
     runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            label: arm64
+          - arch: amd64
+            label: x64
+    outputs:
+      version_tag: ${{ steps.meta.outputs.version_tag }}
+      version_name: ${{ steps.meta.outputs.version_name }}
+      is_tag_release: ${{ steps.meta.outputs.is_tag_release }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -64,55 +76,130 @@ jobs:
           cache-dependency-path: core/go.sum
 
       - name: Run Go macOS CLI tests
+        if: matrix.arch == 'arm64'
         working-directory: core
         run: go test -v -tags "with_gvisor,no_tailscale,no_zerotier,no_easytier" ./cmd/pomelo-core
 
-      - name: Build universal pomelo-core & package DMG
+      - name: Build ${{ matrix.label }} pomelo-core & package DMG
         run: |
           ./macos/scripts/build_app.sh \
-            --arch universal \
+            --arch "${{ matrix.arch }}" \
             --version "${{ steps.meta.outputs.version_name }}" \
             --build-number "${{ steps.meta.outputs.build_number }}" \
             --tag "${{ steps.meta.outputs.version_tag }}" \
             --dmg
 
       - name: Run Swift tests
+        if: matrix.arch == 'arm64'
         working-directory: macos
         run: swift test
 
-      - name: Upload macOS Release artifact
+      - name: Upload macOS ${{ matrix.label }} Release artifact
         uses: actions/upload-artifact@v4
         with:
-          name: pomelo-macos-universal-${{ steps.meta.outputs.version_tag }}
-          path: dist/
+          name: pomelo-macos-${{ matrix.label }}-${{ steps.meta.outputs.version_tag }}
+          path: dist/Pomelo-${{ steps.meta.outputs.version_tag }}-macos-${{ matrix.label }}.dmg
+          if-no-files-found: error
           retention-days: 30
 
+  publish-macos:
+    name: Publish macOS Release
+    needs: build-macos
+    runs-on: ubuntu-latest
+    if: >-
+      needs.build-macos.outputs.is_tag_release == 'true' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download built macOS DMGs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: pomelo-macos-*-${{ needs.build-macos.outputs.version_tag }}
+          merge-multiple: true
+          path: release-assets
+
+      - name: Generate merged SHA-256 manifest
+        run: |
+          set -euo pipefail
+          VERSION_TAG="${{ needs.build-macos.outputs.version_tag }}"
+          cd release-assets
+          ARM_DMG="Pomelo-${VERSION_TAG}-macos-arm64.dmg"
+          X64_DMG="Pomelo-${VERSION_TAG}-macos-x64.dmg"
+          test -f "$ARM_DMG"
+          test -f "$X64_DMG"
+          sha256sum "$ARM_DMG" "$X64_DMG" > SHA256SUMS-macos.txt
+          cat SHA256SUMS-macos.txt
+
+      - name: Extract release notes from CHANGELOG.md
+        id: notes
+        env:
+          VERSION_NAME: ${{ needs.build-macos.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' > release-assets/release-notes.md
+          import os, pathlib
+
+          ver = os.environ["VERSION_NAME"]
+          path = pathlib.Path("CHANGELOG.md")
+          if path.is_file():
+              lines = path.read_text(encoding="utf-8").splitlines()
+              header = f"## [{ver}]"
+              collecting = False
+              out = []
+              for line in lines:
+                  if line.startswith(header):
+                      collecting = True
+                      out.append(line)
+                      continue
+                  if collecting and line.startswith("## ["):
+                      break
+                  if collecting:
+                      out.append(line)
+              while out and (not out[-1].strip() or out[-1].strip() == "---"):
+                  out.pop()
+              if out:
+                  print("\n".join(out))
+          PY
+          if [[ -s release-assets/release-notes.md ]]; then
+            echo "has_notes=true" >> "$GITHUB_OUTPUT"
+          else
+            rm -f release-assets/release-notes.md
+            echo "has_notes=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Publish to GitHub Release
-        if: >-
-          steps.meta.outputs.is_tag_release == 'true' ||
-          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-          (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          VERSION_TAG="${{ steps.meta.outputs.version_tag }}"
-          DMG_PATH="dist/Pomelo-${VERSION_TAG}-macos-universal.dmg"
-          SUM_PATH="dist/SHA256SUMS-macos.txt"
+          set -euo pipefail
+          VERSION_TAG="${{ needs.build-macos.outputs.version_tag }}"
+          ARM_DMG="release-assets/Pomelo-${VERSION_TAG}-macos-arm64.dmg"
+          X64_DMG="release-assets/Pomelo-${VERSION_TAG}-macos-x64.dmg"
+          SUM_PATH="release-assets/SHA256SUMS-macos.txt"
+          NOTES_FILE="release-assets/release-notes.md"
 
-          if gh release view "$VERSION_TAG" >/dev/null 2>&1; then
-            TMP_SUM_DIR="$(mktemp -d)"
-            if gh release download "$VERSION_TAG" --pattern "SHA256SUMS-macos.txt" --dir "$TMP_SUM_DIR" 2>/dev/null; then
-              MERGED_SUM="$(mktemp)"
-              grep -vF "$(basename "$DMG_PATH")" "$TMP_SUM_DIR/SHA256SUMS-macos.txt" > "$MERGED_SUM" || true
-              cat "$SUM_PATH" >> "$MERGED_SUM"
-              mv "$MERGED_SUM" "$SUM_PATH"
+          if RELEASE_JSON="$(gh release view "$VERSION_TAG" --json assets 2>/dev/null)"; then
+            HAS_MAC_ASSET="$(printf '%s' "$RELEASE_JSON" | jq '[.assets[] | select(.name | endswith(".dmg"))] | length')"
+            if [[ "${{ needs.build-macos.outputs.is_tag_release }}" == "true" || "${{ github.event_name }}" == "workflow_dispatch" || "$HAS_MAC_ASSET" -gt 0 ]]; then
+              gh release upload "$VERSION_TAG" "$ARM_DMG" "$X64_DMG" "$SUM_PATH" --clobber
+            else
+              echo "Existing release $VERSION_TAG has no macOS DMG (platform-specific release); skipping upload on main push."
             fi
-            rm -rf "$TMP_SUM_DIR"
-            gh release upload "$VERSION_TAG" "$DMG_PATH" "$SUM_PATH" --clobber
-          elif [[ "${{ steps.meta.outputs.is_tag_release }}" == "true" || "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            gh release create "$VERSION_TAG" "$DMG_PATH" "$SUM_PATH" \
-              --title "Pomelo $VERSION_TAG" \
-              --generate-notes
+          elif [[ "${{ needs.build-macos.outputs.is_tag_release }}" == "true" || "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            if [[ "${{ steps.notes.outputs.has_notes }}" == "true" ]]; then
+              gh release create "$VERSION_TAG" "$ARM_DMG" "$X64_DMG" "$SUM_PATH" \
+                --target "${{ github.sha }}" \
+                --title "Pomelo $VERSION_TAG" \
+                --notes-file "$NOTES_FILE"
+            else
+              gh release create "$VERSION_TAG" "$ARM_DMG" "$X64_DMG" "$SUM_PATH" \
+                --target "${{ github.sha }}" \
+                --title "Pomelo $VERSION_TAG" \
+                --generate-notes
+            fi
           else
             echo "No existing GitHub Release found for $VERSION_TAG; skipping release creation on main push."
           fi

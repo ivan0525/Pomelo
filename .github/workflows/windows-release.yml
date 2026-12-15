@@ -166,9 +166,14 @@ jobs:
             Remove-Item $notesFile -Force
           }
 
-          gh release view $versionTag *> $null
+          $releaseJson = gh release view $versionTag --json assets 2>$null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $versionTag $installerPath $sumPath --clobber
+            $hasWinAsset = @((($releaseJson | ConvertFrom-Json).assets) | Where-Object { $_.name -like '*.exe' }).Count -gt 0
+            if ($isTagRelease -eq 'true' -or "${{ github.event_name }}" -eq 'workflow_dispatch' -or $hasWinAsset) {
+              gh release upload $versionTag $installerPath $sumPath --clobber
+            } else {
+              Write-Host "Existing release $versionTag has no Windows installer (platform-specific release); skipping upload on main push."
+            }
           } elseif ($isTagRelease -eq 'true' -or "${{ github.event_name }}" -eq 'workflow_dispatch') {
             if (Test-Path $notesFile) {
               gh release create $versionTag $installerPath $sumPath `

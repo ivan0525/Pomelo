@@ -72,7 +72,8 @@
 - `Pomelo-v*-arm64-v8a.apk`：适用于绝大多数现代 Android 手机与平板（ARM64）。
 - `Pomelo-v*-x86_64.apk`：适用于 x86_64 模拟器与部分平板设备。
 - `Pomelo-v*-windows-x64-setup.exe`：适用于 Windows 10/11 (x64) 桌面端的向导式安装程序（含中文/英文向导、桌面与开始菜单快捷方式、协议关联与标准卸载）。
-- `Pomelo-v*-macos-universal.dmg`：适用于 macOS (Apple Silicon / Intel 通用二进制) 的原生 SwiftUI 液态玻璃桌面客户端安装包。
+- `Pomelo-v*-macos-arm64.dmg`：适用于 Apple Silicon（M 系列芯片）的原生 SwiftUI 液态玻璃 macOS 桌面客户端安装包。
+- `Pomelo-v*-macos-x64.dmg`：适用于 Intel 芯片的原生 SwiftUI 液态玻璃 macOS 桌面客户端安装包。
 - 下载后可通过 Release 附带的 `SHA256SUMS.txt` / `SHA256SUMS-macos.txt` / `SHA256SUMS-windows.txt` 校验文件完整性。
 
 ### 从源码构建
@@ -208,7 +209,8 @@ Pre-built signed APKs, Windows x64 setup installers, and SHA-256 checksums are a
 - `Pomelo-v*-arm64-v8a.apk` — Recommended for most modern Android devices (ARM64).
 - `Pomelo-v*-x86_64.apk` — For x86_64 emulators and tablets.
 - `Pomelo-v*-windows-x64-setup.exe` — Guided Windows 10/11 (x64) desktop installer with Start Menu/Desktop shortcuts and standard uninstaller.
-- `Pomelo-v*-macos-universal.dmg` — Native SwiftUI + Liquid Glass macOS (Apple Silicon & Intel Universal) disk image installer.
+- `Pomelo-v*-macos-arm64.dmg` — Native SwiftUI + Liquid Glass macOS disk image installer for Apple Silicon (M-series).
+- `Pomelo-v*-macos-x64.dmg` — Native SwiftUI + Liquid Glass macOS disk image installer for Intel Macs.
 
 ### Build from Source
 
