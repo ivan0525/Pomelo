@@ -10,6 +10,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.1.5] - 2026-12-15
+
+### Fixed
+- **macOS OTA Update Stall on Exit & Elevated Helper Launch**: Fixed in-app updates hanging on *"Closing proxy and applying update..."* by explicitly ending attached AppKit modal sheets before calling `NSApp.terminate(_:)` (with a `Darwin.exit(0)` fallback after synchronous core shutdown so AppKit cannot abort termination), and replacing `/usr/bin/nohup` (which aborts with `can't detach from console: No such process` inside `com.apple.security.authtrampoline`) with a `trap '' HUP` double-fork launch plus a `helper.pid` startup handshake that surfaces `update.log` errors on failure and preserves relaunch stderr.
+
+---
+
 ## [1.1.4] - 2026-12-15
 
 ### Changed
