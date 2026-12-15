@@ -10,6 +10,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.1.3] - 2026-12-15
+
+### Added
+- **macOS One-Click In-App OTA Self-Updater**: Added `MacUpdateInstaller` to silently mount/extract verified `.dmg` and `.zip` updates into an isolated `0700` staging directory, validate bundle identifier, version, executable path, `LSMinimumSystemVersion`, and `codesign --verify --deep --strict`, gracefully stop `pomelo-core` and clear loopback system proxy, atomically swap `Pomelo.app` via a detached helper script (with automatic rollback on failure, on-demand admin elevation fallback, and optional SetUID TUN helper sync in a single prompt when `pomelo-core` changes), relaunch automatically, and report post-restart update status toasts.
+
+### Changed
+- **macOS Update Download & Sheet Flow**: Switched `MacUpdateService` downloads from byte-by-byte async iteration to `URLSessionDownloadTask` with throttled progress reporting, task cancellation, an explicit `onVerifying` callback, a 600-second resource timeout, and asset filename traversal rejection. Updated `MacOtaUpdateSheet` to offer one-click **Update & Restart** (reusing verified local packages on retry and falling back cleanly to manual DMG install for read-only volumes, App Translocation, or unpackaged builds).
+
+### Fixed
+- **Windows Desktop Shell Polish**: Stabilized sidebar hover state, updated the desktop shell to use the official Pomelo app icon, and refined the liquid glass mode control.
+
+---
+
 ## [1.1.2] - 2026-12-14
 
 ### Changed
