@@ -10,6 +10,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.1.4] - 2026-12-15
+
+### Changed
+- **macOS Release Notes Markdown Preview**: Added a zero-dependency `ReleaseNotesMarkdownParser` and native SwiftUI `ReleaseNotesMarkdownView` in `MacOtaUpdateSheet` to render headings, nested bullet/ordered lists, paragraphs, blockquotes, fenced code blocks, dividers (trimming leading/trailing `CHANGELOG.md` separators), and inline formatting (bold, italic, monospaced inline code, strikethrough, and `http`/`https` links) instead of raw Markdown source. Slightly expanded the release notes scroll area and sheet width for readability.
+
+---
+
 ## [1.1.3] - 2026-12-15
 
 ### Added
