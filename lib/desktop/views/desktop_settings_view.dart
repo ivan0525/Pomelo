@@ -129,6 +129,7 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
           .checkGithubRelease(
             currentVersion: _appVersionName,
             preferredAbi: abi,
+            targetPlatform: GithubReleaseTarget.windows,
           );
       if (!mounted) return;
       if (res.status == GithubUpdateStatus.updateAvailable) {
@@ -148,6 +149,8 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
         }
       } else if (res.status == GithubUpdateStatus.upToDate) {
         PomeloToast.show(context, s.alreadyLatestVersion(_appVersionName));
+      } else if (res.status == GithubUpdateStatus.noReleases) {
+        PomeloToast.show(context, s.noGithubReleaseYet);
       } else {
         PomeloToast.show(context, s.checkUpdateFailed);
       }

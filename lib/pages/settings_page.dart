@@ -2334,6 +2334,9 @@ class _AboutSheetState extends ConsumerState<_AboutSheet> {
         .checkGithubRelease(
           currentVersion: widget.appVersionName,
           preferredAbi: abi,
+          targetPlatform: Platform.isWindows
+              ? GithubReleaseTarget.windows
+              : GithubReleaseTarget.android,
         );
     if (!mounted) return;
     setState(() => _checkingUpdate = false);

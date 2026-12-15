@@ -163,4 +163,103 @@ struct MacUpdateServiceTests {
             _ = try await service.downloadAndVerifyInstaller(release: release, destinationDirectory: tmpDir)
         }
     }
+
+    @Test("Checks latest release strictly for matching macOS architecture and skips other platforms")
+    func checkLatestReleaseIsolatesMacOS() async throws {
+        // pickMacAsset must not fall back across incompatible CPU architectures
+        #expect(
+            MacUpdateService.pickMacAsset(
+                assets: [["name": "Pomelo-v1.2.0-macos-arm64.dmg", "browser_download_url": "https://example.com/arm.dmg"]],
+                preferredArch: "x64"
+            ) == nil
+        )
+        #expect(
+            MacUpdateService.pickMacAsset(
+                assets: [["name": "Pomelo-v1.2.0-macos-x64.dmg", "browser_download_url": "https://example.com/x64.dmg"]],
+                preferredArch: "arm64"
+            ) == nil
+        )
+        #expect(
+            MacUpdateService.pickMacAsset(
+                assets: [["name": "Pomelo-v1.2.0.dmg", "browser_download_url": "https://example.com/generic.dmg"]],
+                preferredArch: "x64"
+            )?.name == "Pomelo-v1.2.0.dmg"
+        )
+
+        let releases: [[String: Any]] = [
+            [
+                "tag_name": "v1.2.0",
+                "draft": true,
+                "prerelease": false,
+                "assets": [
+                    ["name": "Pomelo-v1.2.0-macos-arm64.dmg", "browser_download_url": "https://example.com/120-arm.dmg"],
+                ],
+            ],
+            [
+                "tag_name": "v1.1.9-rc1",
+                "draft": false,
+                "prerelease": true,
+                "assets": [
+                    ["name": "Pomelo-v1.1.9-macos-arm64.dmg", "browser_download_url": "https://example.com/119-arm.dmg"],
+                ],
+            ],
+            [
+                "tag_name": "v1.1.8",
+                "draft": false,
+                "prerelease": false,
+                "html_url": "https://github.com/ivan0525/Pomelo/releases/tag/v1.1.8",
+                "assets": [
+                    ["name": "Pomelo-v1.1.8-windows-x64-setup.exe", "browser_download_url": "https://example.com/118.exe"],
+                    ["name": "Pomelo-v1.1.8-arm64-v8a.apk", "browser_download_url": "https://example.com/118.apk"],
+                ],
+            ],
+            [
+                "tag_name": "v1.1.5",
+                "draft": false,
+                "prerelease": false,
+                "html_url": "https://github.com/ivan0525/Pomelo/releases/tag/v1.1.5",
+                "assets": [
+                    ["name": "Pomelo-v1.1.5-macos-universal.dmg", "browser_download_url": "https://example.com/115-uni.dmg"],
+                ],
+            ],
+            [
+                "tag_name": "v1.1.7",
+                "draft": false,
+                "prerelease": false,
+                "html_url": "https://github.com/ivan0525/Pomelo/releases/tag/v1.1.7",
+                "body": "macOS arm64 hotfix",
+                "assets": [
+                    ["name": "Pomelo-v1.1.7-macos-arm64.dmg", "browser_download_url": "https://example.com/117-arm.dmg"],
+                    ["name": "SHA256SUMS-macos.txt", "browser_download_url": "https://example.com/117-sums.txt"],
+                ],
+            ],
+        ]
+        let payload = try JSONSerialization.data(withJSONObject: releases)
+
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.protocolClasses = [OtaMockURLProtocol.self]
+        let service = MacUpdateService(repoSlug: "ivan0525/Pomelo", session: URLSession(configuration: cfg))
+
+        OtaMockURLProtocol.handler = { req in
+            let url = req.url!
+            #expect(url.path.hasSuffix("/releases"))
+            let http = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (http, payload)
+        }
+
+        // Apple Silicon picks v1.1.7 (highest SemVer even when listed after v1.1.5), skipping v1.1.8 Win/Android and draft/prerelease
+        let armUpdate = await service.checkLatestRelease(currentVersion: "1.1.5", preferredArch: "arm64")
+        #expect(armUpdate?.version == "1.1.7")
+        #expect(armUpdate?.macAsset?.name == "Pomelo-v1.1.7-macos-arm64.dmg")
+        #expect(armUpdate?.htmlURL == "https://github.com/ivan0525/Pomelo/releases/tag/v1.1.7")
+
+        // Apple Silicon already on v1.1.7 gets nil despite v1.1.8 Win/Android release
+        #expect(await service.checkLatestRelease(currentVersion: "1.1.7", preferredArch: "arm64") == nil)
+
+        // Intel skips v1.1.7 (arm64-only) and v1.1.8 (Win/Android); picks v1.1.5 universal when on v1.1.4
+        let x64Update = await service.checkLatestRelease(currentVersion: "1.1.4", preferredArch: "x64")
+        #expect(x64Update?.version == "1.1.5")
+        #expect(x64Update?.macAsset?.name == "Pomelo-v1.1.5-macos-universal.dmg")
+        #expect(await service.checkLatestRelease(currentVersion: "1.1.5", preferredArch: "x64") == nil)
+    }
 }

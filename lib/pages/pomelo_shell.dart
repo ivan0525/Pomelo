@@ -84,6 +84,9 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
           .checkGithubRelease(
             currentVersion: ver.versionName,
             preferredAbi: abi,
+            targetPlatform: Platform.isWindows
+                ? GithubReleaseTarget.windows
+                : GithubReleaseTarget.android,
           );
       if (!mounted || res.status != GithubUpdateStatus.updateAvailable) return;
       if (Platform.isWindows) {

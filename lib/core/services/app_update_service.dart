@@ -7,6 +7,8 @@ import 'package:path_provider/path_provider.dart';
 
 enum GithubUpdateStatus { upToDate, updateAvailable, noReleases, error }
 
+enum GithubReleaseTarget { android, windows }
+
 class UpdateVerificationException implements Exception {
   const UpdateVerificationException(this.message);
 
@@ -182,6 +184,11 @@ class AppUpdateService {
       final isZip = name.endsWith('.zip');
       if (!isExe && !isZip) continue;
 
+      if (arch == 'x64' &&
+          (name.contains('arm64') || name.contains('aarch64'))) {
+        continue;
+      }
+
       final matchesArch = name.contains(arch);
       final isInstallerName =
           name.contains('setup') || name.contains('installer');
@@ -280,61 +287,105 @@ class AppUpdateService {
   Future<GithubReleaseUpdateResult> checkGithubRelease({
     required String currentVersion,
     String? preferredAbi,
+    GithubReleaseTarget? targetPlatform,
   }) async {
     try {
-      final response = await _dio.get<Map<String, dynamic>>(
-        'https://api.github.com/repos/$githubRepo/releases/latest',
+      final response = await _dio.get<List<dynamic>>(
+        'https://api.github.com/repos/$githubRepo/releases?per_page=30',
       );
-      final data = response.data;
-      if (data == null) {
+      final releases = response.data;
+      if (releases == null) {
         return const GithubReleaseUpdateResult(
           status: GithubUpdateStatus.error,
           errorMessage: 'Empty release response',
         );
       }
 
-      final tagName = (data['tag_name']?.toString() ?? '').trim();
-      final releaseUrl = (data['html_url']?.toString() ?? '').trim();
-      final body = (data['body']?.toString() ?? '').trim();
-      final assets = data['assets'] is List ? data['assets'] as List : const [];
+      final isWindowsTarget = targetPlatform != null
+          ? targetPlatform == GithubReleaseTarget.windows
+          : (preferredAbi ?? '').toLowerCase().startsWith('windows');
 
-      if (tagName.isEmpty) {
+      ({
+        String tagName,
+        String releaseUrl,
+        String body,
+        String downloadUrl,
+        WindowsReleaseAsset? winAsset,
+        String? checksumUrl,
+      })?
+      best;
+
+      for (final entry in releases) {
+        if (entry is! Map) continue;
+        if (entry['draft'] == true || entry['prerelease'] == true) continue;
+
+        final tagName = (entry['tag_name']?.toString() ?? '').trim();
+        if (tagName.isEmpty) continue;
+
+        final assets = entry['assets'] is List
+            ? entry['assets'] as List
+            : const [];
+
+        final WindowsReleaseAsset? winAsset;
+        final String? downloadUrl;
+        final String? checksumUrl;
+        if (isWindowsTarget) {
+          winAsset = pickWindowsAsset(assets, preferredAbi: preferredAbi);
+          downloadUrl = winAsset?.url;
+          checksumUrl = winAsset != null
+              ? pickWindowsChecksumAssetUrl(assets)
+              : null;
+        } else {
+          winAsset = null;
+          downloadUrl = pickApkAssetUrl(assets, preferredAbi: preferredAbi);
+          checksumUrl = null;
+        }
+        if (downloadUrl == null || downloadUrl.isEmpty) continue;
+
+        if (best != null && compareVersions(tagName, best.tagName) <= 0) {
+          continue;
+        }
+
+        final rawUrl = (entry['html_url']?.toString() ?? '').trim();
+        final releaseUrl = rawUrl.isNotEmpty
+            ? rawUrl
+            : 'https://github.com/$githubRepo/releases/tag/$tagName';
+        final body = (entry['body']?.toString() ?? '').trim();
+
+        best = (
+          tagName: tagName,
+          releaseUrl: releaseUrl,
+          body: body,
+          downloadUrl: downloadUrl,
+          winAsset: winAsset,
+          checksumUrl: checksumUrl,
+        );
+      }
+
+      if (best == null) {
         return const GithubReleaseUpdateResult(
           status: GithubUpdateStatus.noReleases,
         );
       }
 
-      if (compareVersions(tagName, currentVersion) > 0) {
-        final isWindowsTarget = (preferredAbi ?? '').toLowerCase().startsWith(
-          'windows',
-        );
-        final winAsset = isWindowsTarget
-            ? pickWindowsAsset(assets, preferredAbi: preferredAbi)
-            : null;
-        final checksumUrl = isWindowsTarget
-            ? pickWindowsChecksumAssetUrl(assets)
-            : null;
+      if (compareVersions(best.tagName, currentVersion) > 0) {
         return GithubReleaseUpdateResult(
           status: GithubUpdateStatus.updateAvailable,
-          latestVersion: tagName,
-          releaseNotes: body,
-          releaseUrl: releaseUrl.isNotEmpty
-              ? releaseUrl
-              : 'https://github.com/$githubRepo/releases/latest',
-          downloadUrl: isWindowsTarget
-              ? winAsset?.url
-              : pickApkAssetUrl(assets, preferredAbi: preferredAbi),
-          assetName: winAsset?.name,
-          assetSize: winAsset?.size,
-          checksumUrl: checksumUrl,
-          expectedSha256: winAsset?.sha256,
+          latestVersion: best.tagName,
+          releaseNotes: best.body,
+          releaseUrl: best.releaseUrl,
+          downloadUrl: best.downloadUrl,
+          assetName: best.winAsset?.name,
+          assetSize: best.winAsset?.size,
+          checksumUrl: best.checksumUrl,
+          expectedSha256: best.winAsset?.sha256,
         );
       }
 
       return GithubReleaseUpdateResult(
         status: GithubUpdateStatus.upToDate,
-        latestVersion: tagName,
-        releaseUrl: releaseUrl,
+        latestVersion: best.tagName,
+        releaseUrl: best.releaseUrl,
       );
     } on DioException catch (e) {
       if (e.response?.statusCode == 404) {

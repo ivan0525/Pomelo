@@ -103,7 +103,7 @@ public final class MacUpdateService: @unchecked Sendable {
         preferredArch: String = MacUpdateService.hostMacArchToken()
     ) async -> AppReleaseInfo? {
         guard !repoSlug.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let url = URL(string: "https://api.github.com/repos/\(repoSlug)/releases/latest") else {
+              let url = URL(string: "https://api.github.com/repos/\(repoSlug)/releases?per_page=30") else {
             return nil
         }
 
@@ -114,33 +114,47 @@ public final class MacUpdateService: @unchecked Sendable {
         guard let (data, response) = try? await session.data(for: req),
               let http = response as? HTTPURLResponse,
               http.statusCode == 200,
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+              let releases = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
             return nil
         }
 
-        let tagName = (json["tag_name"] as? String) ?? ""
-        let remoteVersion = tagName.lowercased().hasPrefix("v") ? String(tagName.dropFirst()) : tagName
         let current = currentVersion ?? Self.currentBundleVersion()
+        var best: AppReleaseInfo?
 
-        guard !remoteVersion.isEmpty, Self.isNewerVersion(remoteVersion, current: current) else {
-            return nil
+        for json in releases {
+            if (json["draft"] as? Bool) == true || (json["prerelease"] as? Bool) == true {
+                continue
+            }
+            let tagName = ((json["tag_name"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let remoteVersion = tagName.lowercased().hasPrefix("v") ? String(tagName.dropFirst()) : tagName
+            guard !remoteVersion.isEmpty, Self.isNewerVersion(remoteVersion, current: current) else {
+                continue
+            }
+            if let existing = best, !Self.isNewerVersion(remoteVersion, current: existing.version) {
+                continue
+            }
+
+            let rawAssets = (json["assets"] as? [[String: Any]]) ?? []
+            guard let macAsset = Self.pickMacAsset(assets: rawAssets, preferredArch: preferredArch) else {
+                continue
+            }
+
+            let rawHTML = ((json["html_url"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let htmlURL = rawHTML.isEmpty ? "https://github.com/\(repoSlug)/releases/tag/\(tagName)" : rawHTML
+            let notes = (json["body"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let checksumURL = Self.pickChecksumURL(assets: rawAssets)
+
+            best = AppReleaseInfo(
+                version: remoteVersion,
+                tagName: tagName,
+                htmlURL: htmlURL,
+                releaseNotes: notes?.isEmpty == false ? notes : nil,
+                macAsset: macAsset,
+                sha256SumsURL: checksumURL
+            )
         }
 
-        let htmlURL = (json["html_url"] as? String) ?? "https://github.com/\(repoSlug)/releases/latest"
-        let notes = (json["body"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let rawAssets = (json["assets"] as? [[String: Any]]) ?? []
-
-        let macAsset = Self.pickMacAsset(assets: rawAssets, preferredArch: preferredArch)
-        let checksumURL = Self.pickChecksumURL(assets: rawAssets)
-
-        return AppReleaseInfo(
-            version: remoteVersion,
-            tagName: tagName,
-            htmlURL: htmlURL,
-            releaseNotes: notes?.isEmpty == false ? notes : nil,
-            macAsset: macAsset,
-            sha256SumsURL: checksumURL
-        )
+        return best
     }
 
     public static func pickMacAsset(
@@ -163,31 +177,42 @@ public final class MacUpdateService: @unchecked Sendable {
         }
         guard !parsed.isEmpty else { return nil }
 
-        let archAliases: [String] = {
+        let armTokens = ["arm64", "aarch64"]
+        let x64Tokens = ["x64", "x86_64", "amd64"]
+        let (archAliases, excludedTokens): ([String], [String]) = {
             switch preferredArch.lowercased() {
             case "arm64", "aarch64":
-                return ["arm64", "aarch64", "universal"]
+                return (["arm64", "aarch64", "universal"], x64Tokens)
             case "x64", "x86_64", "amd64":
-                return ["x64", "x86_64", "amd64", "universal"]
+                return (["x64", "x86_64", "amd64", "universal"], armTokens)
             default:
-                return ["universal", "arm64", "x64"]
+                return (["universal", "arm64", "x64"], [])
             }
         }()
 
+        let isCompatible: (MacReleaseAsset) -> Bool = { asset in
+            let lower = asset.name.lowercased()
+            if lower.contains("universal") { return true }
+            return !excludedTokens.contains(where: { lower.contains($0) })
+        }
+
+        let compatible = parsed.filter(isCompatible)
+        guard !compatible.isEmpty else { return nil }
+
         for alias in archAliases {
-            if let match = parsed.first(where: { $0.isDiskImage && $0.name.lowercased().contains(alias) }) {
+            if let match = compatible.first(where: { $0.isDiskImage && $0.name.lowercased().contains(alias) }) {
                 return match
             }
         }
-        if let universalOrAnyDmg = parsed.first(where: { $0.isDiskImage }) {
-            return universalOrAnyDmg
+        if let untaggedDmg = compatible.first(where: { $0.isDiskImage }) {
+            return untaggedDmg
         }
         for alias in archAliases {
-            if let match = parsed.first(where: { $0.name.lowercased().contains(alias) }) {
+            if let match = compatible.first(where: { $0.name.lowercased().contains(alias) }) {
                 return match
             }
         }
-        return parsed.first
+        return compatible.first
     }
 
     public static func pickChecksumURL(assets: [[String: Any]]) -> String? {

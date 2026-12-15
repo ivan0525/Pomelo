@@ -2,6 +2,7 @@
   const FALLBACK_TAG = "v1.1.5";
   const FALLBACK_MAC_TAG = "v1.1.6";
   const RELEASE_BASE = "https://github.com/ivan0525/Pomelo/releases/download";
+  const RELEASE_TAG_BASE = "https://github.com/ivan0525/Pomelo/releases/tag";
 
   const copy = {
     zh: {
@@ -206,8 +207,10 @@
       macArm: `${RELEASE_BASE}/${macTag}/Pomelo-${macTag}-macos-arm64.dmg`,
       macX64: `${RELEASE_BASE}/${macTag}/Pomelo-${macTag}-macos-x64.dmg`,
       macSha: `${RELEASE_BASE}/${macTag}/SHA256SUMS-macos.txt`,
+      macNotes: `${RELEASE_TAG_BASE}/${macTag}`,
       win: `${RELEASE_BASE}/${tag}/Pomelo-${tag}-windows-x64-setup.exe`,
       winSha: `${RELEASE_BASE}/${tag}/SHA256SUMS-windows.txt`,
+      winNotes: `${RELEASE_TAG_BASE}/${tag}`,
       andArm: `${RELEASE_BASE}/${tag}/Pomelo-${tag}-arm64-v8a.apk`,
       andX86: `${RELEASE_BASE}/${tag}/Pomelo-${tag}-x86_64.apk`,
       andSha: `${RELEASE_BASE}/${tag}/SHA256SUMS.txt`,
@@ -220,8 +223,10 @@
       ["dlMacArm", releaseUrls.macArm],
       ["dlMacX64", releaseUrls.macX64],
       ["shaMac", releaseUrls.macSha],
+      ["notesMac", releaseUrls.macNotes],
       ["dlWin", releaseUrls.win],
       ["shaWin", releaseUrls.winSha],
+      ["notesWin", releaseUrls.winNotes],
       ["dlAndArm", releaseUrls.andArm],
       ["dlAndX86", releaseUrls.andX86],
       ["shaAnd", releaseUrls.andSha],
@@ -325,7 +330,7 @@
 
   async function refreshLatestRelease() {
     try {
-      const res = await fetch("https://api.github.com/repos/ivan0525/Pomelo/releases?per_page=10", {
+      const res = await fetch("https://api.github.com/repos/ivan0525/Pomelo/releases?per_page=30", {
         headers: { Accept: "application/vnd.github+json" },
       });
       if (!res.ok) return;
@@ -358,8 +363,10 @@
         macArm: findInRelease(macRel, /macos-arm64\.dmg$/i) || macFallback || defaults.macArm,
         macX64: findInRelease(macRel, /macos-x64\.dmg$/i) || macFallback || defaults.macX64,
         macSha: findInRelease(macRel, /SHA256SUMS-macos\.txt$/i) || defaults.macSha,
+        macNotes: (macRel && macRel.html_url) || defaults.macNotes,
         win: findInRelease(winRel, /windows.*setup\.exe$/i) || defaults.win,
         winSha: findInRelease(winRel, /SHA256SUMS-windows\.txt$/i) || defaults.winSha,
+        winNotes: (winRel && winRel.html_url) || defaults.winNotes,
         andArm: findInRelease(andRel, /arm64-v8a\.apk$/i) || defaults.andArm,
         andX86: findInRelease(andRel, /x86_64\.apk$/i) || defaults.andX86,
         andSha: findInRelease(andRel, /^SHA256SUMS\.txt$/i) || defaults.andSha,
