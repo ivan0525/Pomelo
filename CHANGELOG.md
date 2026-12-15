@@ -10,6 +10,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.1.6] - 2026-12-15
+
+> **macOS-only release**: Windows and Android remain on `v1.1.5`.
+
+### Changed
+- **Separate macOS Apple Silicon & Intel Packages**: Split the macOS release workflow from a single universal DMG into separate `Pomelo-v*-macos-arm64.dmg` (Apple Silicon) and `Pomelo-v*-macos-x64.dmg` (Intel) installers with a merged `SHA256SUMS-macos.txt` manifest and automatic release-note extraction from `CHANGELOG.md`, reducing download size for each architecture. Existing macOS clients automatically pick the matching architecture during in-app OTA updates.
+- **Website & Release Guards for Per-Platform Releases**: Updated `docs/index.html`, `docs/site.js`, and `README.md` to expose separate Apple Silicon and Intel DMG downloads and resolve the latest release per platform so Windows and Android links stay on `v1.1.5`. Guarded `main`-branch workflow uploads so a push does not attach Windows/macOS installers to another platform's release.
+
+---
+
 ## [1.1.5] - 2026-12-15
 
 ### Fixed
