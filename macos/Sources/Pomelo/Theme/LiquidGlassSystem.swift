@@ -270,7 +270,9 @@ public struct FloatingScrollbarAnchor: NSViewRepresentable {
         if !scrollView.autohidesScrollers {
             scrollView.autohidesScrollers = true
         }
-        if scrollView.drawsBackground {
+        // Leave AppKit-backed NSTableView/NSOutlineView (e.g. sidebar List) backgrounds
+        // untouched so we do not disturb native vibrancy/glass backing in Mission Control.
+        if scrollView.drawsBackground && !(scrollView.documentView is NSTableView) {
             scrollView.drawsBackground = false
         }
     }

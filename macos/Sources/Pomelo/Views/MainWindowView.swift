@@ -3,6 +3,8 @@ import SwiftUI
 
 public struct MainWindowView: View {
     @Environment(\.pomeloPalette) private var palette
+    @Environment(\.controlActiveState) private var controlActiveState
+    @Environment(\.self) private var environment
     @Bindable var appState: PomeloAppState
 
     public init(appState: PomeloAppState) {
@@ -103,34 +105,51 @@ public struct MainWindowView: View {
     @ViewBuilder
     private func sidebarRow(_ dest: PomeloSidebarDestination, strings s: AppStrings) -> some View {
         let isSelected = appState.selectedDestination == dest
-        Label {
-            HStack(spacing: 6) {
-                Text(dest.title(s))
-                    .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium))
-                Spacer()
-                if dest == .connect && appState.vpnState.isConnected {
-                    Circle()
-                        .fill(isSelected ? Color.white : palette.accentMint)
-                        .frame(width: 6.5, height: 6.5)
-                } else if dest == .profiles && !appState.profiles.isEmpty {
-                    Text("\(appState.profiles.count)")
-                        .font(.caption2.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(isSelected ? Color.white : palette.textSecondary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1.5)
-                        .background(Capsule().fill(isSelected ? Color.white.opacity(0.22) : palette.bgCardSoft))
-                } else if dest == .connections {
-                    SidebarConnectionsBadge(appState: appState, isSelected: isSelected)
-                } else if dest == .settings && appState.availableUpdate != nil {
-                    Circle()
-                        .fill(isSelected ? Color.white : palette.accentMint)
-                        .frame(width: 6.5, height: 6.5)
-                }
-            }
-        } icon: {
+        let isEmphasized = isSelected && controlActiveState != .inactive
+        // Render the SF Symbol directly in an HStack with a resolved non-vibrant Color
+        // instead of `Label`'s `icon:` slot, which drops out in Mission Control and
+        // flickers on reactivation inside macOS 26+ `.listStyle(.sidebar)` `NSOutlineView`.
+        let resolvedAccent = Color(Color.accentColor.resolve(in: environment))
+        let iconColor: Color = isEmphasized ? .white : (isSelected ? palette.textPrimary : resolvedAccent)
+        let titleColor: Color = isEmphasized ? .white : palette.textPrimary
+
+        HStack(spacing: 8) {
             Image(systemName: dest.systemImage)
+                .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium))
+                .symbolRenderingMode(.monochrome)
+                .foregroundStyle(iconColor)
+                .frame(width: 18, height: 18, alignment: .center)
+                .accessibilityHidden(true)
+
+            Text(dest.title(s))
+                .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium))
+                .foregroundStyle(titleColor)
+                .lineLimit(1)
+
+            Spacer(minLength: 4)
+
+            if dest == .connect && appState.vpnState.isConnected {
+                Circle()
+                    .fill(isEmphasized ? Color.white : palette.accentMint)
+                    .frame(width: 6.5, height: 6.5)
+            } else if dest == .profiles && !appState.profiles.isEmpty {
+                Text("\(appState.profiles.count)")
+                    .font(.caption2.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(isEmphasized ? Color.white : palette.textSecondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1.5)
+                    .background(Capsule().fill(isEmphasized ? Color.white.opacity(0.22) : palette.bgCardSoft))
+            } else if dest == .connections {
+                SidebarConnectionsBadge(appState: appState, isSelected: isEmphasized)
+            } else if dest == .settings && appState.availableUpdate != nil {
+                Circle()
+                    .fill(isEmphasized ? Color.white : palette.accentMint)
+                    .frame(width: 6.5, height: 6.5)
+            }
         }
-        .transaction { $0.animation = nil }
+        .padding(.vertical, 1)
+        .contentShape(Rectangle())
+        .animation(nil, value: isSelected)
         .tag(dest)
     }
 
