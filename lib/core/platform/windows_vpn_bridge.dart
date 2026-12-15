@@ -338,7 +338,7 @@ class WindowsVpnBridge extends VpnBridge {
   @override
   Future<({String versionName, int versionCode})?> getAppVersion() async {
     return await _desktopBridge.getAppVersion() ??
-        (versionName: '1.1.5', versionCode: 16);
+        (versionName: '1.1.7', versionCode: 18);
   }
 
   @override

@@ -26,7 +26,7 @@ class DesktopSettingsView extends ConsumerStatefulWidget {
 class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
   late final TextEditingController _portCtrl;
   late final TextEditingController _delayUrlCtrl;
-  String _appVersionName = '1.1.5';
+  String _appVersionName = '1.1.7';
   bool _checkingUpdate = false;
 
   @override

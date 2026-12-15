@@ -10,6 +10,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.1.7] - 2026-12-15
+
+### Changed
+- **macOS Liquid Glass Mode Control**: Redesigned `PomeloLiquidModeControl` layering so a clean `.regular.interactive()` glass pill sits behind razor-sharp labels at rest (without cloudy white tint or a static manual border flattening the native rim), and transitions on press, drag, or click-flight into an enlarged, crystal-clear `.clear.interactive()` Liquid Glass lens floating in front of the labels, subtle segment dividers, and recessed track edges for genuine native GPU refraction—paired with `1.06×` lens-centered radial magnification, velocity-based elastic stretch, and edge rubber-banding.
+
+### Fixed
+- **macOS Sidebar Icons in Mission Control**: Replaced `Label`'s `icon:` slot inside `List(.sidebar)` with an explicit `HStack` and a resolved non-vibrant accent `Color` (with `controlActiveState` emphasis handling), and stopped overriding `drawsBackground` on AppKit-backed `NSTableView`/`NSOutlineView` scroll views so unselected sidebar icons no longer disappear in Mission Control or flicker on reactivation.
+- **Per-Platform Release Update Isolation**: Updated `MacUpdateService` (macOS) and `AppUpdateService` (Windows & Android) to query `releases?per_page=30`, skip drafts, prereleases, other-platform releases, and incompatible CPU architectures (picking the highest matching SemVer), and point fallback URLs and website changelog links to each platform's own release tag instead of `/releases/latest`.
+
+---
+
 ## [1.1.6] - 2026-12-15
 
 > **macOS-only release**: Windows and Android remain on `v1.1.5`.
