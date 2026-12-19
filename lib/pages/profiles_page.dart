@@ -40,26 +40,11 @@ class ProfilesPage extends ConsumerStatefulWidget {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
             final bottomInset = MediaQuery.of(ctx).viewInsets.bottom;
-            return Container(
+            return PomeloGlassSheet(
               padding: EdgeInsets.fromLTRB(18, 12, 18, 24 + bottomInset),
-              decoration: BoxDecoration(
-                color: c.bgSheet,
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(26)),
-                border: Border(top: BorderSide(color: c.borderSubtle)),
-              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    width: 38,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 14),
-                    decoration: BoxDecoration(
-                      color: c.borderSubtle,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -187,8 +172,8 @@ class ProfilesPage extends ConsumerStatefulWidget {
                     width: double.infinity,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: c.accentYellow,
-                        foregroundColor: const Color(0xFF2D2A24),
+                        backgroundColor: c.accentPrimary,
+                        foregroundColor: c.onAccentPrimary,
                         elevation: 0,
                         padding: const EdgeInsets.symmetric(vertical: 13),
                         shape: RoundedRectangleBorder(
@@ -425,29 +410,12 @@ class _ProfilesPageState extends ConsumerState<ProfilesPage> {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
             final bottomInset = MediaQuery.of(ctx).viewInsets.bottom;
-            return Container(
+            return PomeloGlassSheet(
               padding: EdgeInsets.fromLTRB(18, 12, 18, 24 + bottomInset),
-              decoration: BoxDecoration(
-                color: c.bgSheet,
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(26)),
-                border: Border(top: BorderSide(color: c.borderSubtle)),
-              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Center(
-                    child: Container(
-                      width: 38,
-                      height: 4,
-                      margin: const EdgeInsets.only(bottom: 14),
-                      decoration: BoxDecoration(
-                        color: c.borderSubtle,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                  ),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -567,10 +535,10 @@ class _ProfilesPageState extends ConsumerState<ProfilesPage> {
                               label: opt.$2,
                               expanded: true,
                               backgroundColor: selectedInterval == opt.$1
-                                  ? c.accentYellowBg
+                                  ? c.accentPrimaryBg
                                   : c.bgCardSoft,
                               foregroundColor: selectedInterval == opt.$1
-                                  ? c.accentYellowText
+                                  ? c.accentPrimaryText
                                   : c.textSecondary,
                               padding: const EdgeInsets.symmetric(vertical: 8),
                               onTap: () =>
@@ -585,8 +553,8 @@ class _ProfilesPageState extends ConsumerState<ProfilesPage> {
                     width: double.infinity,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: c.accentYellow,
-                        foregroundColor: const Color(0xFF2D2A24),
+                        backgroundColor: c.accentPrimary,
+                        foregroundColor: c.onAccentPrimary,
                         elevation: 0,
                         padding: const EdgeInsets.symmetric(vertical: 13),
                         shape: RoundedRectangleBorder(
@@ -681,25 +649,11 @@ class _ProfilesPageState extends ConsumerState<ProfilesPage> {
       backgroundColor: Colors.transparent,
       builder: (ctx) {
         final c = ctx.pomelo;
-        return Container(
+        return PomeloGlassSheet(
           height: MediaQuery.of(ctx).size.height * 0.78,
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
-          decoration: BoxDecoration(
-            color: c.bgSheet,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-            border: Border(top: BorderSide(color: c.borderSubtle)),
-          ),
           child: Column(
             children: [
-              Container(
-                width: 38,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 14),
-                decoration: BoxDecoration(
-                  color: c.borderSubtle,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -825,7 +779,7 @@ class _StyledInput extends StatelessWidget {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: c.accentYellow, width: 1.5),
+          borderSide: BorderSide(color: c.accentPrimary, width: 1.5),
         ),
       ),
     );
@@ -866,8 +820,8 @@ class _ProfileCard extends StatelessWidget {
 
     return PomeloCard(
       onTap: onSelect,
-      borderWidth: 1.5,
-      borderColor: isActive ? c.accentYellow : c.borderSubtle,
+      borderWidth: isActive ? 1.4 : 0.9,
+      borderColor: isActive ? c.accentPrimary : null,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -880,7 +834,7 @@ class _ProfileCard extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: isActive ? c.accentYellow : c.textMuted,
+                    color: isActive ? c.accentPrimary : c.textMuted,
                     width: 2,
                   ),
                 ),
@@ -891,7 +845,7 @@ class _ProfileCard extends StatelessWidget {
                           height: 8,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: c.accentYellow,
+                            color: c.accentPrimary,
                           ),
                         ),
                       )
@@ -989,7 +943,7 @@ class _ProfileCard extends StatelessWidget {
                         height: 30,
                         padding: const EdgeInsets.symmetric(horizontal: 11),
                         decoration: BoxDecoration(
-                          color: c.accentYellowBg,
+                          color: c.accentPrimaryBg,
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Row(
@@ -1001,14 +955,14 @@ class _ProfileCard extends StatelessWidget {
                                 height: 12,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 1.8,
-                                  color: c.accentYellowText,
+                                  color: c.accentPrimaryText,
                                 ),
                               )
                             else
                               Icon(
                                 Icons.refresh_rounded,
                                 size: 14,
-                                color: c.accentYellowText,
+                                color: c.accentPrimaryText,
                               ),
                             const SizedBox(width: 4),
                             Text(
@@ -1016,7 +970,7 @@ class _ProfileCard extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w700,
-                                color: c.accentYellowText,
+                                color: c.accentPrimaryText,
                               ),
                             ),
                           ],
@@ -1089,7 +1043,9 @@ class _ProfileCard extends StatelessWidget {
                 child: Container(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
-                      colors: [c.accentMint, c.accentYellow],
+                      colors: (info?.isExpired == true || ratio >= 0.9)
+                          ? [c.accentYellow, c.accentCoral]
+                          : [c.accentMint, c.accentPrimary],
                     ),
                     borderRadius: BorderRadius.circular(999),
                   ),
@@ -1127,28 +1083,12 @@ class _ProfileCard extends StatelessWidget {
       backgroundColor: Colors.transparent,
       builder: (ctx) {
         final c = ctx.pomelo;
-        return Container(
+        return PomeloGlassSheet(
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
-          decoration: BoxDecoration(
-            color: c.bgSheet,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-            border: Border(top: BorderSide(color: c.borderSubtle)),
-          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 14),
-                  decoration: BoxDecoration(
-                    color: c.borderSubtle,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-              ),
               Text(
                 strings.deleteSheetTitle,
                 style: TextStyle(

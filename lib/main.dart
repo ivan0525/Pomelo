@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -9,9 +11,14 @@ import 'l10n/app_strings.dart';
 import 'pages/pomelo_shell.dart';
 import 'state/pomelo_providers.dart';
 import 'theme/pomelo_theme.dart';
+import 'widgets/liquid_glass.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LiquidGlassShader.ensureLoaded();
+  if (Platform.isAndroid) {
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  }
   final prefs = await SharedPreferences.getInstance();
 
   runApp(
@@ -49,6 +56,11 @@ class PomeloApp extends ConsumerWidget {
             effectiveDark ? Brightness.light : Brightness.dark,
         statusBarBrightness:
             effectiveDark ? Brightness.dark : Brightness.light,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarDividerColor: Colors.transparent,
+        systemNavigationBarIconBrightness:
+            effectiveDark ? Brightness.light : Brightness.dark,
+        systemNavigationBarContrastEnforced: false,
       ),
     );
 

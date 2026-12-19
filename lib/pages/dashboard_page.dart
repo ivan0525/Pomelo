@@ -3,11 +3,11 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/models/proxy_models.dart';
 import '../core/models/vpn_models.dart';
 import '../l10n/app_strings.dart';
 import '../state/pomelo_providers.dart';
 import '../theme/pomelo_theme.dart';
+import '../widgets/liquid_glass.dart';
 import '../widgets/pomelo_widgets.dart';
 import 'profiles_page.dart';
 
@@ -126,123 +126,252 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
                         },
                       ),
                     AnimatedContainer(
-                      duration: const Duration(milliseconds: 320),
-                      width: 178,
-                      height: 178,
+                      duration: const Duration(milliseconds: 340),
+                      width: 184,
+                      height: 184,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: runtime.isConnected
-                            ? c.accentMintBg
-                            : c.bgCardSoft,
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: runtime.isConnected
+                              ? [
+                                  c.accentMint.withValues(
+                                    alpha: c.isDark ? 0.22 : 0.18,
+                                  ),
+                                  c.accentMint.withValues(
+                                    alpha: c.isDark ? 0.06 : 0.05,
+                                  ),
+                                ]
+                              : (runtime.isConnecting
+                                    ? [
+                                        c.accentPrimary.withValues(alpha: 0.20),
+                                        c.accentPrimary.withValues(alpha: 0.06),
+                                      ]
+                                    : [
+                                        Colors.white.withValues(
+                                          alpha: c.isDark ? 0.12 : 0.50,
+                                        ),
+                                        c.accentPrimary.withValues(
+                                          alpha: c.isDark ? 0.07 : 0.08,
+                                        ),
+                                      ]),
+                        ),
                         border: Border.all(
                           color: runtime.isConnected
-                              ? c.accentMint.withValues(alpha: 0.35)
-                              : c.borderSubtle,
+                              ? c.accentMint.withValues(alpha: 0.42)
+                              : (runtime.isConnecting
+                                    ? c.accentPrimary.withValues(alpha: 0.42)
+                                    : Colors.white.withValues(
+                                        alpha: c.isDark ? 0.22 : 0.85,
+                                      )),
+                          width: 1.0,
                         ),
                       ),
-                      child: Center(
-                        child: GestureDetector(
-                          onTap: () async {
-                            final msg = await controller.toggleConnection();
-                            if (context.mounted) PomeloToast.show(context, msg);
-                          },
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 300),
-                            curve: Curves.easeOutBack,
-                            width: 146,
-                            height: 146,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: runtime.isConnected
-                                  ? const LinearGradient(
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                      colors: [
-                                        Color(0xFF64C696),
-                                        Color(0xFF48A87A),
-                                      ],
-                                    )
-                                  : null,
-                              color: runtime.isConnected
-                                  ? null
-                                  : (runtime.isConnecting
-                                      ? c.accentYellowBg
-                                      : c.bgCard),
-                              boxShadow: [
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          if (runtime.isConnecting)
+                            SizedBox(
+                              width: 176,
+                              height: 176,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.2,
+                                color: c.accentPrimary,
+                                backgroundColor: c.accentPrimary.withValues(
+                                  alpha: 0.12,
+                                ),
+                              ),
+                            ),
+                          GestureDetector(
+                            onTap: () async {
+                              final msg = await controller.toggleConnection();
+                              if (context.mounted) {
+                                PomeloToast.show(context, msg);
+                              }
+                            },
+                            child: LiquidGlassLens(
+                              enabled: !runtime.isConnected,
+                              borderRadius: 74,
+                              blurSigma: 4,
+                              refractAmp: 18,
+                              bevelWidth: 28,
+                              dispersion: 0.14,
+                              magnify: 0.04,
+                              saturation: 1.45,
+                              frost: 0.0,
+                              tintColor: runtime.isConnecting
+                                  ? c.accentPrimary
+                                  : (c.isDark
+                                        ? const Color(0xFF1C1C1E)
+                                        : Colors.white),
+                              tintAlpha: runtime.isConnecting
+                                  ? 0.16
+                                  : (c.isDark ? 0.20 : 0.12),
+                              rimIntensity: 0.58,
+                              topReflection: 0.26,
+                              innerShading: 0.10,
+                              causticStrength: 0.09,
+                              bezelShine: 0.78,
+                              shadows: [
                                 BoxShadow(
                                   color: runtime.isConnected
-                                      ? const Color(0x5C48A87A)
-                                      : c.shadowCard,
-                                  blurRadius: runtime.isConnected ? 28 : 18,
+                                      ? c.accentMint.withValues(
+                                          alpha: c.isDark ? 0.42 : 0.36,
+                                        )
+                                      : (runtime.isConnecting
+                                            ? c.accentPrimary.withValues(
+                                                alpha: 0.26,
+                                              )
+                                            : Colors.black.withValues(
+                                                alpha: c.isDark ? 0.40 : 0.10,
+                                              )),
+                                  blurRadius: runtime.isConnected ? 30 : 22,
                                   offset: Offset(
                                     0,
-                                    runtime.isConnected ? 12 : 6,
+                                    runtime.isConnected ? 12 : 8,
                                   ),
                                 ),
                               ],
-                            ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.power_settings_new_rounded,
-                                  size: 36,
-                                  color: runtime.isConnected
-                                      ? Colors.white
-                                      : (runtime.isConnecting
-                                          ? c.accentYellowText
-                                          : c.textPrimary),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 300),
+                                curve: Curves.easeOutBack,
+                                width: 148,
+                                height: 148,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: runtime.isConnected
+                                      ? LinearGradient(
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                          colors: c.isDark
+                                              ? const [
+                                                  Color(0xFF34D85E),
+                                                  Color(0xFF1EA843),
+                                                ]
+                                              : const [
+                                                  Color(0xFF3CD161),
+                                                  Color(0xFF24B249),
+                                                ],
+                                        )
+                                      : null,
+                                  border: runtime.isConnected
+                                      ? Border.all(
+                                          color: Colors.white.withValues(
+                                            alpha: 0.45,
+                                          ),
+                                          width: 1.1,
+                                        )
+                                      : null,
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  runtime.isConnected
-                                      ? s.connected
-                                      : (runtime.isConnecting
-                                          ? s.connecting
-                                          : s.tapToConnect),
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                    color: runtime.isConnected
-                                        ? Colors.white
-                                        : (runtime.isConnecting
-                                            ? c.accentYellowText
-                                            : c.textPrimary),
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Consumer(
-                                  builder: (context, ref, _) {
-                                    final elapsed = runtime.isConnected
-                                        ? ref.watch(
-                                            pomeloTelemetryProvider
-                                                .select((t) => t.elapsed),
-                                          )
-                                        : Duration.zero;
-                                    return Text(
-                                      runtime.isConnected
-                                          ? formatDuration(elapsed)
-                                          : (runtime.isConnecting
-                                              ? s.creatingTun
-                                              : s.vpnStopped),
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w500,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                        color: (runtime.isConnected
-                                                ? Colors.white
-                                                : c.textSecondary)
-                                            .withValues(alpha: 0.88),
+                                child: Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    if (runtime.isConnected)
+                                      Positioned(
+                                        top: 6,
+                                        left: 20,
+                                        right: 20,
+                                        height: 54,
+                                        child: IgnorePointer(
+                                          child: DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              borderRadius:
+                                                  const BorderRadius.vertical(
+                                                    top: Radius.circular(999),
+                                                    bottom: Radius.elliptical(
+                                                      120,
+                                                      42,
+                                                    ),
+                                                  ),
+                                              gradient: LinearGradient(
+                                                begin: Alignment.topCenter,
+                                                end: Alignment.bottomCenter,
+                                                colors: [
+                                                  Colors.white.withValues(
+                                                    alpha: 0.34,
+                                                  ),
+                                                  Colors.white.withValues(
+                                                    alpha: 0,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ),
                                       ),
-                                    );
-                                  },
+                                    Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          Icons.power_settings_new_rounded,
+                                          size: 36,
+                                          color: runtime.isConnected
+                                              ? Colors.white
+                                              : (runtime.isConnecting
+                                                    ? c.accentPrimaryText
+                                                    : c.accentPrimary),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          runtime.isConnected
+                                              ? s.connected
+                                              : (runtime.isConnecting
+                                                    ? s.connecting
+                                                    : s.tapToConnect),
+                                          style: TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w700,
+                                            color: runtime.isConnected
+                                                ? Colors.white
+                                                : (runtime.isConnecting
+                                                      ? c.accentPrimaryText
+                                                      : c.textPrimary),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Consumer(
+                                          builder: (context, ref, _) {
+                                            final elapsed = runtime.isConnected
+                                                ? ref.watch(
+                                                    pomeloTelemetryProvider
+                                                        .select(
+                                                          (t) => t.elapsed,
+                                                        ),
+                                                  )
+                                                : Duration.zero;
+                                            return Text(
+                                              runtime.isConnected
+                                                  ? formatDuration(elapsed)
+                                                  : (runtime.isConnecting
+                                                        ? s.creatingTun
+                                                        : s.vpnStopped),
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w500,
+                                                fontFeatures: const [
+                                                  FontFeature.tabularFigures(),
+                                                ],
+                                                color:
+                                                    (runtime.isConnected
+                                                            ? Colors.white
+                                                            : c.textSecondary)
+                                                        .withValues(
+                                                          alpha: 0.90,
+                                                        ),
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      ],
+                                    ),
+                                  ],
                                 ),
-                              ],
+                              ),
                             ),
                           ),
-                        ),
+                        ],
                       ),
                     ),
                   ],
@@ -326,53 +455,15 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
 
         const SizedBox(height: 20),
 
-        // Segmented Proxy Mode Selector
-        Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: c.bgCardSoft,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: c.borderSubtle),
-          ),
-          child: Row(
-            children: ProxyMode.values.map((mode) {
-              final active = settings.mode == mode;
-              return Expanded(
-                child: GestureDetector(
-                  onTap: () async {
-                    final msg = await controller.setProxyMode(mode);
-                    if (context.mounted) PomeloToast.show(context, msg);
-                  },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    padding: const EdgeInsets.symmetric(vertical: 9),
-                    decoration: BoxDecoration(
-                      color: active ? c.bgCard : Colors.transparent,
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: active
-                          ? [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.06),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ]
-                          : null,
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      mode.modeLabel(s.isEn),
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: active ? c.textPrimary : c.textSecondary,
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
+        // Draggable Liquid Glass Segmented Proxy Mode Selector
+        PomeloLiquidModeControl(
+          selectedMode: settings.mode,
+          isConnected: runtime.isConnected,
+          isEn: s.isEn,
+          onSelect: (mode) async {
+            final msg = await controller.setProxyMode(mode);
+            if (context.mounted) PomeloToast.show(context, msg);
+          },
         ),
 
         const SizedBox(height: 14),
@@ -401,7 +492,9 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
                             ? Icons.public_rounded
                             : Icons.add_circle_outline_rounded,
                         size: 15,
-                        color: hasProfile ? c.accentYellowText : c.accentMintDark,
+                        color: hasProfile
+                            ? c.accentPrimaryText
+                            : c.accentMintDark,
                       ),
                       const SizedBox(width: 6),
                       Text(

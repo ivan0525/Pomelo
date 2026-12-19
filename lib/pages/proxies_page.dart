@@ -159,7 +159,7 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> {
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(color: c.accentYellow, width: 1.4),
+                  borderSide: BorderSide(color: c.accentPrimary, width: 1.4),
                 ),
               ),
             ),
@@ -361,162 +361,76 @@ class _SubscriptionNodesCard extends StatelessWidget {
     final c = context.pomelo;
     final showActiveRow = isActiveProfile && activeNodeName != null;
 
+    final radius = BorderRadius.circular(20);
+    final hasAccentBorder = isActiveProfile;
+    final activeBorderColor = isExpanded
+        ? c.accentPrimary.withValues(alpha: 0.48)
+        : c.accentMint.withValues(alpha: 0.45);
+
     return AnimatedContainer(
       duration: const Duration(milliseconds: 220),
       decoration: BoxDecoration(
         color: c.bgCard,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isActiveProfile
-              ? (isExpanded
-                    ? c.accentYellow.withValues(alpha: 0.55)
-                    : c.accentMint.withValues(alpha: 0.45))
-              : c.borderSubtle,
-          width: 1,
-        ),
+        borderRadius: radius,
         boxShadow: [
           BoxShadow(
             color: c.shadowCard,
-            blurRadius: 18,
-            offset: const Offset(0, 6),
+            blurRadius: c.isDark ? 16 : 14,
+            offset: const Offset(0, 5),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: Column(
-          children: [
-            // Card Header
-            Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: onToggleExpand,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 13, 12, 13),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Row(
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    profileName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                      color: c.textPrimary,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: c.bgCardSoft,
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: Text(
-                                    '$totalCount',
-                                    strutStyle: const StrutStyle(
-                                      fontSize: 10,
-                                      height: 1.15,
-                                      forceStrutHeight: true,
-                                      leadingDistribution:
-                                          TextLeadingDistribution.even,
-                                    ),
-                                    textHeightBehavior:
-                                        const TextHeightBehavior(
-                                          applyHeightToFirstAscent: false,
-                                          applyHeightToLastDescent: false,
-                                          leadingDistribution:
-                                              TextLeadingDistribution.even,
-                                        ),
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      height: 1.15,
-                                      leadingDistribution:
-                                          TextLeadingDistribution.even,
-                                      fontWeight: FontWeight.w700,
-                                      color: c.textMuted,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          if (onTestProfile != null) ...[
-                            GestureDetector(
-                              onTap: isTestingProfile ? null : onTestProfile,
-                              child: Container(
-                                width: 26,
-                                height: 26,
-                                decoration: BoxDecoration(
-                                  color: c.bgCardSoft,
-                                  shape: BoxShape.circle,
-                                ),
-                                alignment: Alignment.center,
-                                child: isTestingProfile
-                                    ? SizedBox(
-                                        width: 12,
-                                        height: 12,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 1.8,
-                                          color: c.accentYellowText,
-                                        ),
-                                      )
-                                    : Icon(
-                                        Icons.speed_rounded,
-                                        size: 14,
-                                        color: c.textSecondary,
-                                      ),
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                          ],
-                          AnimatedRotation(
-                            turns: isExpanded ? 0.5 : 0.0,
-                            duration: const Duration(milliseconds: 220),
-                            curve: Curves.easeOutCubic,
-                            child: Icon(
-                              Icons.keyboard_arrow_down_rounded,
-                              size: 22,
-                              color: c.textMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (showActiveRow) ...[
-                        const SizedBox(height: 6),
+      child: CustomPaint(
+        foregroundPainter: SpecularGlassBorderPainter(
+          borderRadius: radius,
+          topColor: hasAccentBorder ? activeBorderColor : c.glassBorderTop,
+          midColor: hasAccentBorder ? activeBorderColor : c.borderSubtle,
+          bottomColor: hasAccentBorder ? activeBorderColor : c.borderSubtle,
+          strokeWidth: 0.95,
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child: Column(
+            children: [
+              // Card Header
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: onToggleExpand,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 13, 12, 13),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Row(
                           children: [
                             Expanded(
                               child: Row(
                                 children: [
+                                  Flexible(
+                                    child: Text(
+                                      profileName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                        color: c.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
                                   Container(
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: 7,
+                                      horizontal: 6,
                                       vertical: 3,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: c.accentMint.withValues(
-                                        alpha: 0.14,
-                                      ),
+                                      color: c.bgCardSoft,
                                       borderRadius: BorderRadius.circular(999),
                                     ),
                                     child: Text(
-                                      strings.activeInUseBadge,
+                                      '$totalCount',
                                       strutStyle: const StrutStyle(
                                         fontSize: 10,
                                         height: 1.15,
@@ -537,41 +451,135 @@ class _SubscriptionNodesCard extends StatelessWidget {
                                         leadingDistribution:
                                             TextLeadingDistribution.even,
                                         fontWeight: FontWeight.w700,
-                                        color: c.accentMint,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Flexible(
-                                    child: Text(
-                                      activeNodeName!,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: c.accentYellowText,
+                                        color: c.textMuted,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
                                       ),
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                            if (activeNodeDelay != null) ...[
-                              const SizedBox(width: 6),
-                              LatencyPill(
-                                delayMs: activeNodeDelay,
-                                isEn: strings.isEn,
+                            const SizedBox(width: 8),
+                            if (onTestProfile != null) ...[
+                              GestureDetector(
+                                onTap: isTestingProfile ? null : onTestProfile,
+                                child: Container(
+                                  width: 26,
+                                  height: 26,
+                                  decoration: BoxDecoration(
+                                    color: c.bgCardSoft,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: isTestingProfile
+                                      ? SizedBox(
+                                          width: 12,
+                                          height: 12,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 1.8,
+                                            color: c.accentPrimaryText,
+                                          ),
+                                        )
+                                      : Icon(
+                                          Icons.speed_rounded,
+                                          size: 14,
+                                          color: c.textSecondary,
+                                        ),
+                                ),
                               ),
+                              const SizedBox(width: 4),
                             ],
+                            AnimatedRotation(
+                              turns: isExpanded ? 0.5 : 0.0,
+                              duration: const Duration(milliseconds: 220),
+                              curve: Curves.easeOutCubic,
+                              child: Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                                size: 22,
+                                color: c.textMuted,
+                              ),
+                            ),
                           ],
                         ),
+                        if (showActiveRow) ...[
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 7,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: c.accentMint.withValues(
+                                          alpha: 0.14,
+                                        ),
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        strings.activeInUseBadge,
+                                        strutStyle: const StrutStyle(
+                                          fontSize: 10,
+                                          height: 1.15,
+                                          forceStrutHeight: true,
+                                          leadingDistribution:
+                                              TextLeadingDistribution.even,
+                                        ),
+                                        textHeightBehavior:
+                                            const TextHeightBehavior(
+                                              applyHeightToFirstAscent: false,
+                                              applyHeightToLastDescent: false,
+                                              leadingDistribution:
+                                                  TextLeadingDistribution.even,
+                                            ),
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          height: 1.15,
+                                          leadingDistribution:
+                                              TextLeadingDistribution.even,
+                                          fontWeight: FontWeight.w700,
+                                          color: c.accentMintDark,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        activeNodeName!,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: c.accentPrimaryText,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (activeNodeDelay != null) ...[
+                                const SizedBox(width: 6),
+                                LatencyPill(
+                                  delayMs: activeNodeDelay,
+                                  isEn: strings.isEn,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),
-            ),
 
             // Expandable 2-column node grid
             AnimatedCrossFade(
@@ -583,7 +591,7 @@ class _SubscriptionNodesCard extends StatelessWidget {
               firstChild: const SizedBox(width: double.infinity, height: 0),
               secondChild: Column(
                 children: [
-                  Divider(height: 1, thickness: 1, color: c.borderSubtle),
+                  Divider(height: 1, thickness: 0.7, color: c.separator),
                   if (nodes.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(
@@ -645,6 +653,7 @@ class _SubscriptionNodesCard extends StatelessWidget {
           ],
         ),
       ),
+      ),
     );
   }
 }
@@ -691,11 +700,11 @@ class _NodeItemTile extends StatelessWidget {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 180),
       decoration: BoxDecoration(
-        color: isSelected ? c.accentYellowBg : c.bgCardSoft,
+        color: isSelected ? c.accentPrimaryBg : c.bgCardSoft,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: isSelected ? c.accentYellow : c.borderSubtle,
-          width: isSelected ? 1.5 : 1,
+          color: isSelected ? c.accentPrimary : c.borderSubtle,
+          width: isSelected ? 1.4 : 0.7,
         ),
       ),
       child: Material(
@@ -805,14 +814,20 @@ class _SmallHeaderIcon extends StatelessWidget {
         width: 30,
         height: 30,
         decoration: BoxDecoration(
-          color: active ? c.accentYellowBg : c.bgCardSoft,
+          color: active ? c.accentPrimaryBg : c.bgCardSoft,
           shape: BoxShape.circle,
+          border: Border.all(
+            color: active
+                ? c.accentPrimary.withValues(alpha: 0.25)
+                : Colors.transparent,
+            width: 0.8,
+          ),
         ),
         alignment: Alignment.center,
         child: Icon(
           icon,
           size: 16,
-          color: active ? c.accentYellowText : c.textSecondary,
+          color: active ? c.accentPrimaryText : c.textSecondary,
         ),
       ),
     );

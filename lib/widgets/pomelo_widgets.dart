@@ -1,10 +1,774 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
+import '../core/models/proxy_models.dart';
 import '../desktop/desktop_theme.dart';
 import '../theme/pomelo_theme.dart';
+import 'liquid_glass.dart';
+
+/// Ambient layered backdrop with subtle chromatic orbs so translucent Liquid
+/// Glass controls have rich luminance and color depth to refract.
+class PomeloAmbientCanvas extends StatelessWidget {
+  const PomeloAmbientCanvas({
+    super.key,
+    required this.isConnected,
+    required this.child,
+  });
+
+  final bool isConnected;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pomelo;
+    final topGlow = isConnected
+        ? c.accentMint.withValues(alpha: c.isDark ? 0.24 : 0.22)
+        : c.accentPrimary.withValues(alpha: c.isDark ? 0.22 : 0.19);
+    final midGlow = isConnected
+        ? const Color(0xFF30B0C7).withValues(alpha: c.isDark ? 0.14 : 0.13)
+        : const Color(0xFF5856D6).withValues(alpha: c.isDark ? 0.14 : 0.11);
+    final bottomGlow = isConnected
+        ? c.accentMint.withValues(alpha: c.isDark ? 0.16 : 0.15)
+        : c.accentBlue.withValues(alpha: c.isDark ? 0.18 : 0.15);
+
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: c.isDark
+                    ? const [Color(0xFF000000), Color(0xFF0A0D16)]
+                    : const [Color(0xFFF3F5FB), Color(0xFFE6ECF7)],
+              ),
+            ),
+          ),
+        ),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 520),
+              curve: Curves.easeInOut,
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: const Alignment(-0.25, -0.78),
+                  radius: 0.90,
+                  colors: [topGlow, Colors.transparent],
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 520),
+              curve: Curves.easeInOut,
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: const Alignment(0.82, -0.18),
+                  radius: 0.78,
+                  colors: [midGlow, Colors.transparent],
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 520),
+              curve: Curves.easeInOut,
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: const Alignment(-0.55, 0.86),
+                  radius: 0.85,
+                  colors: [bottomGlow, Colors.transparent],
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned.fill(child: child),
+      ],
+    );
+  }
+}
+
+/// Diagonal specular rim painter used by Liquid Glass surfaces.
+class SpecularGlassBorderPainter extends CustomPainter {
+  SpecularGlassBorderPainter({
+    required this.borderRadius,
+    required this.topColor,
+    required this.midColor,
+    required this.bottomColor,
+    this.strokeWidth = 1.0,
+    this.isTopOnly = false,
+  });
+
+  final BorderRadius borderRadius;
+  final Color topColor;
+  final Color midColor;
+  final Color bottomColor;
+  final double strokeWidth;
+  final bool isTopOnly;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final inset = strokeWidth / 2;
+    final rect = Rect.fromLTWH(
+      inset,
+      inset,
+      (size.width - strokeWidth).clamp(0.0, size.width),
+      (size.height - strokeWidth).clamp(0.0, size.height),
+    );
+    final rrect = borderRadius.toRRect(rect);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [topColor, midColor, bottomColor],
+        stops: const [0.0, 0.48, 1.0],
+      ).createShader(Offset.zero & size);
+
+    if (isTopOnly) {
+      canvas.save();
+      canvas.clipRect(Rect.fromLTWH(0, 0, size.width, size.height * 0.42));
+      canvas.drawRRect(rrect, paint);
+      canvas.restore();
+      return;
+    }
+
+    canvas.drawRRect(rrect, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant SpecularGlassBorderPainter oldDelegate) {
+    return oldDelegate.borderRadius != borderRadius ||
+        oldDelegate.topColor != topColor ||
+        oldDelegate.midColor != midColor ||
+        oldDelegate.bottomColor != bottomColor ||
+        oldDelegate.strokeWidth != strokeWidth ||
+        oldDelegate.isTopOnly != isTopOnly;
+  }
+}
+
+/// Real optical Liquid Glass surface running the `bilalgursen/liquid-glass`
+/// GLSL shader via Impeller `ImageFilter.shader` (with automatic blur fallback).
+class PomeloGlassSurface extends StatelessWidget {
+  const PomeloGlassSurface({
+    super.key,
+    required this.child,
+    this.borderRadius = const BorderRadius.all(Radius.circular(28)),
+    this.blurSigma = 7,
+    this.tintColor,
+    this.tintAlpha,
+    this.refractAmp = 16.0,
+    this.bevelWidth = 24.0,
+    this.chromatic = 0.14,
+    this.saturation = 1.48,
+    this.magnify = 0.02,
+    this.rimIntensity = 0.58,
+    this.topReflection = 0.24,
+    this.innerShading = 0.09,
+    this.causticStrength = 0.08,
+    this.bezelShine = 0.72,
+    this.padding,
+    this.shadows,
+    this.borderWidth = 1.0,
+    this.topBorderOnly = false,
+  });
+
+  final Widget child;
+  final BorderRadius borderRadius;
+  final double blurSigma;
+  final Color? tintColor;
+  final double? tintAlpha;
+  final double refractAmp;
+  final double bevelWidth;
+  final double chromatic;
+  final double saturation;
+  final double magnify;
+  final double rimIntensity;
+  final double topReflection;
+  final double innerShading;
+  final double causticStrength;
+  final double bezelShine;
+  final EdgeInsetsGeometry? padding;
+  final List<BoxShadow>? shadows;
+  final double borderWidth;
+  final bool topBorderOnly;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pomelo;
+    final resolvedTint =
+        tintColor ?? (c.isDark ? const Color(0xFF1C1C1E) : Colors.white);
+    final resolvedAlpha = tintAlpha ?? (c.isDark ? 0.26 : 0.18);
+    final cornerRadius = borderRadius.topLeft.x;
+
+    return LiquidGlassLens(
+      borderRadius: cornerRadius,
+      clipBorderRadius: borderRadius,
+      blurSigma: blurSigma,
+      refractAmp: refractAmp,
+      bevelWidth: bevelWidth,
+      dispersion: chromatic,
+      magnify: magnify,
+      saturation: saturation,
+      frost: 0.0,
+      tintColor: resolvedTint,
+      tintAlpha: resolvedAlpha,
+      rimIntensity: rimIntensity,
+      topReflection: topReflection,
+      innerShading: innerShading,
+      causticStrength: causticStrength,
+      bezelShine: bezelShine,
+      padding: padding,
+      shadows: shadows,
+      child: child,
+    );
+  }
+}
+
+/// Shared frosted-glass modal bottom sheet container with capsule grabber.
+class PomeloGlassSheet extends StatelessWidget {
+  const PomeloGlassSheet({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.fromLTRB(18, 12, 18, 24),
+    this.height,
+    this.showGrabber = true,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final double? height;
+  final bool showGrabber;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pomelo;
+    final bottomSafe = MediaQuery.paddingOf(context).bottom;
+    final resolvedPadding = padding.add(EdgeInsets.only(bottom: bottomSafe));
+    const radius = BorderRadius.vertical(top: Radius.circular(28));
+    final content = Column(
+      mainAxisSize: height == null ? MainAxisSize.min : MainAxisSize.max,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (showGrabber)
+          Center(
+            child: Container(
+              width: 38,
+              height: 4.5,
+              margin: const EdgeInsets.only(bottom: 14),
+              decoration: BoxDecoration(
+                color: c.isDark
+                    ? Colors.white.withValues(alpha: 0.28)
+                    : Colors.black.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+          ),
+        if (height == null) child else Expanded(child: child),
+      ],
+    );
+
+    final wrapped = PomeloGlassSurface(
+      borderRadius: radius,
+      blurSigma: 18,
+      tintColor: c.isDark ? const Color(0xFF1C1C1E) : const Color(0xFFF2F2F7),
+      tintAlpha: c.isDark ? 0.56 : 0.62,
+      refractAmp: 14,
+      bevelWidth: 20,
+      chromatic: 0.08,
+      saturation: 1.45,
+      magnify: 0.015,
+      padding: resolvedPadding,
+      borderWidth: 1.0,
+      topBorderOnly: true,
+      shadows: [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: c.isDark ? 0.45 : 0.12),
+          blurRadius: 32,
+          offset: const Offset(0, -8),
+        ),
+      ],
+      child: content,
+    );
+
+    if (height != null) {
+      return SizedBox(height: height, child: wrapped);
+    }
+    return wrapped;
+  }
+}
+
+/// Shared frosted-glass AlertDialog surface matching modal sheets.
+class PomeloGlassDialog extends StatelessWidget {
+  const PomeloGlassDialog({
+    super.key,
+    required this.title,
+    required this.content,
+    required this.actions,
+  });
+
+  final Widget title;
+  final Widget content;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pomelo;
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+      child: PomeloGlassSurface(
+        borderRadius: BorderRadius.circular(24),
+        blurSigma: 18,
+        tintColor: c.isDark ? const Color(0xFF1C1C1E) : Colors.white,
+        tintAlpha: c.isDark ? 0.52 : 0.56,
+        refractAmp: 16,
+        bevelWidth: 20,
+        chromatic: 0.10,
+        saturation: 1.50,
+        magnify: 0.02,
+        padding: const EdgeInsets.fromLTRB(22, 20, 22, 14),
+        shadows: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: c.isDark ? 0.48 : 0.16),
+            blurRadius: 32,
+            offset: const Offset(0, 12),
+          ),
+        ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DefaultTextStyle.merge(
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: c.textPrimary,
+              ),
+              child: title,
+            ),
+            const SizedBox(height: 10),
+            DefaultTextStyle.merge(
+              style: TextStyle(
+                fontSize: 13.5,
+                height: 1.45,
+                color: c.textSecondary,
+              ),
+              child: content,
+            ),
+            const SizedBox(height: 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: actions,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Draggable, damped-spring Liquid Glass segmented control ported from the
+/// `bilalgursen/liquid-glass` optics & physics model (`Rule` / `Global` / `Direct`).
+class PomeloLiquidModeControl extends StatefulWidget {
+  const PomeloLiquidModeControl({
+    super.key,
+    required this.selectedMode,
+    required this.isConnected,
+    required this.isEn,
+    required this.onSelect,
+  });
+
+  final ProxyMode selectedMode;
+  final bool isConnected;
+  final bool isEn;
+  final ValueChanged<ProxyMode> onSelect;
+
+  @override
+  State<PomeloLiquidModeControl> createState() =>
+      _PomeloLiquidModeControlState();
+}
+
+class _PomeloLiquidModeControlState extends State<PomeloLiquidModeControl>
+    with SingleTickerProviderStateMixin {
+  static const _modes = ProxyMode.values;
+  static const double _trackPadding = 4.0;
+  static const double _trackHeight = 46.0;
+
+  final GlobalKey _trackKey = GlobalKey();
+  late final Ticker _ticker;
+  Duration _lastElapsed = Duration.zero;
+
+  late ProxyMode _displayedMode;
+  late GlassSpring _posSpring;
+  final GlassSpring _pressSpring = GlassSpring(0.0);
+
+  bool _pressed = false;
+  double? _dragPos; // normalized 0..(_modes.length - 1)
+  double _dragStartPos = 0.0;
+  double _dragStartLocalX = 0.0;
+  Offset? _cachedTrackOrigin;
+
+  @override
+  void initState() {
+    super.initState();
+    _displayedMode = widget.selectedMode;
+    final idx = _modes.indexOf(_displayedMode).clamp(0, _modes.length - 1);
+    _posSpring = GlassSpring(idx.toDouble());
+    _ticker = createTicker(_onTick);
+  }
+
+  @override
+  void didUpdateWidget(covariant PomeloLiquidModeControl oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_dragPos == null && widget.selectedMode != _displayedMode) {
+      _displayedMode = widget.selectedMode;
+      _wakeTicker();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  void _refreshTrackOrigin() {
+    final ro = _trackKey.currentContext?.findRenderObject();
+    if (ro is RenderBox && ro.hasSize && ro.attached) {
+      _cachedTrackOrigin = ro.localToGlobal(Offset.zero);
+    }
+  }
+
+  void _wakeTicker() {
+    _refreshTrackOrigin();
+    if (!_ticker.isActive) {
+      _lastElapsed = Duration.zero;
+      _ticker.start();
+    }
+  }
+
+  void _onTick(Duration elapsed) {
+    final dt = _lastElapsed == Duration.zero
+        ? 1 / 60
+        : ((elapsed - _lastElapsed).inMicroseconds / 1e6).clamp(0.001, 0.05);
+    _lastElapsed = elapsed;
+
+    final targetIdx = _modes.indexOf(_displayedMode).toDouble();
+    final targetPos = _dragPos ?? targetIdx;
+    final travelling = _dragPos == null && (_posSpring.x - targetPos).abs() > 0.04;
+
+    final a = _dragPos != null
+        ? _posSpring.step(targetPos, 40.0, 0.999, dt)
+        : _posSpring.step(targetPos, 14.0, 0.75, dt);
+    final b = _pressSpring.step(_pressed || travelling ? 1.0 : 0.0, 16.0, 0.60, dt);
+
+    _refreshTrackOrigin();
+    if (mounted) setState(() {});
+    if (!a && !b) {
+      _ticker.stop();
+    }
+  }
+
+  double _rubberBand(double v, double maxV) {
+    if (v < 0) return -((-v) / (1 + (-v) / 0.35)) * 0.42;
+    if (v > maxV) {
+      final d = v - maxV;
+      return maxV + (d / (1 + d / 0.35)) * 0.42;
+    }
+    return v;
+  }
+
+  void _commitIndex(int idx) {
+    final target = _modes[idx.clamp(0, _modes.length - 1)];
+    setState(() {
+      _pressed = false;
+      _dragPos = null;
+      _displayedMode = target;
+    });
+    _wakeTicker();
+    if (target != widget.selectedMode) {
+      widget.onSelect(target);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pomelo;
+    final count = _modes.length;
+
+    return SizedBox(
+      key: _trackKey,
+      height: _trackHeight,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final height = constraints.maxHeight;
+          final innerWidth = (width - _trackPadding * 2).clamp(0.0, width);
+          final segmentWidth = innerWidth / count;
+          final restH = height - _trackPadding * 2;
+          final p = _pressSpring.x.clamp(-0.10, 1.15);
+          final pc = p.clamp(0.0, 1.0);
+          final frost = 1.0 - pc;
+          final clear = 1.0 - frost;
+
+          // Swell slightly beyond the track edges as press spring rises.
+          final lensW = segmentWidth + 14.0 * p;
+          final lensH = restH + 16.0 * p;
+          final centerX =
+              _trackPadding + _posSpring.x * segmentWidth + segmentWidth / 2;
+          final centerY = height / 2;
+          final lensLeft = centerX - lensW / 2;
+          final lensTop = centerY - lensH / 2;
+
+          final selectedIdx =
+              _modes.indexOf(_displayedMode).clamp(0, count - 1);
+          final isLifted = pc > 0.02;
+
+          final restPillBg = widget.isConnected
+              ? Color.alphaBlend(
+                  c.accentMint.withValues(alpha: c.isDark ? 0.24 : 0.14),
+                  c.glassFillStrong,
+                )
+              : c.glassFillStrong;
+
+          final overrideRect = _cachedTrackOrigin != null
+              ? Rect.fromLTWH(
+                  _cachedTrackOrigin!.dx + lensLeft,
+                  _cachedTrackOrigin!.dy + lensTop,
+                  lensW,
+                  lensH,
+                )
+              : null;
+
+          final k = (lensH / 120.0);
+          final optics = const GlassOptics(
+            refraction: 36,
+            restRefraction: 5,
+            bevelWidth: 56,
+            dispersion: 0.14,
+            rimIntensity: 0.58,
+            topReflection: 0.28,
+            innerShading: 0.10,
+            causticStrength: 0.08,
+            bezelShine: 0.78,
+          ).scaled(k);
+
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (details) {
+              _pressed = true;
+              _wakeTicker();
+            },
+            onTapCancel: () {
+              _pressed = false;
+              _wakeTicker();
+            },
+            onTapUp: (details) {
+              if (segmentWidth <= 0) return;
+              final relX = details.localPosition.dx - _trackPadding;
+              final idx = (relX / segmentWidth).floor().clamp(0, count - 1);
+              _commitIndex(idx);
+            },
+            onHorizontalDragStart: (details) {
+              _pressed = true;
+              _dragStartLocalX = details.localPosition.dx;
+              _dragStartPos = _posSpring.x;
+              _dragPos = _posSpring.x;
+              _wakeTicker();
+            },
+            onHorizontalDragUpdate: (details) {
+              if (segmentWidth <= 0) return;
+              final dx = details.localPosition.dx - _dragStartLocalX;
+              _dragPos = _rubberBand(
+                _dragStartPos + dx / segmentWidth,
+                (count - 1).toDouble(),
+              );
+              _wakeTicker();
+            },
+            onHorizontalDragEnd: (_) {
+              final idx = (_dragPos ?? _posSpring.x).round().clamp(0, count - 1);
+              _commitIndex(idx);
+            },
+            onHorizontalDragCancel: () {
+              _pressed = false;
+              _dragPos = null;
+              _wakeTicker();
+            },
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                // Recessed capsule track
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: c.isDark
+                          ? const Color(0x661C1C1E)
+                          : const Color(0x14767680),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: c.isDark
+                            ? Colors.white.withValues(alpha: 0.10)
+                            : Colors.black.withValues(alpha: 0.06),
+                        width: 0.7,
+                      ),
+                    ),
+                  ),
+                ),
+
+                // Subtle dividers hidden adjacent to resting active pill
+                for (var idx = 1; idx < count; idx++)
+                  Positioned(
+                    left: _trackPadding + segmentWidth * idx - 0.5,
+                    top: (height - 15) / 2,
+                    child: Opacity(
+                      opacity: (!isLifted &&
+                              (idx == selectedIdx || idx == selectedIdx + 1))
+                          ? 0.0
+                          : 1.0,
+                      child: Container(
+                        width: 1,
+                        height: 15,
+                        decoration: BoxDecoration(
+                          color: c.isDark
+                              ? Colors.white.withValues(alpha: 0.16)
+                              : Colors.black.withValues(alpha: 0.11),
+                          borderRadius: BorderRadius.circular(1),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                // Resting frosted pill (fades out cleanly as crystal lens rises)
+                if (frost > 0.02)
+                  Positioned(
+                    left: lensLeft,
+                    top: lensTop,
+                    width: lensW,
+                    height: lensH,
+                    child: Opacity(
+                      opacity: frost,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          color: restPillBg,
+                          border: Border.all(
+                            color: c.isDark
+                                ? Colors.white.withValues(alpha: 0.18)
+                                : Colors.white.withValues(alpha: 0.90),
+                            width: 0.8,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: c.isDark ? 0.28 : 0.08,
+                              ),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+
+                // Sharp labels strictly behind the lifted optical lens
+                Positioned.fill(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: _trackPadding,
+                    ),
+                    child: Row(
+                      children: [
+                        for (final mode in _modes)
+                          Expanded(
+                            child: Center(
+                              child: Text(
+                                mode.modeLabel(widget.isEn),
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: mode == _displayedMode
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: mode == _displayedMode
+                                      ? c.textPrimary
+                                      : c.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // Lifted optical Liquid Glass lens using bilalgursen/liquid-glass math
+                if (isLifted)
+                  Positioned(
+                    left: lensLeft,
+                    top: lensTop,
+                    width: lensW,
+                    height: lensH,
+                    child: IgnorePointer(
+                      child: LiquidGlassLens(
+                        overrideGlobalRect: overrideRect,
+                        borderRadius: lensH / 2,
+                        blurSigma: 0.0,
+                        bevelWidth: math.max(optics.bevelWidth, 8.0),
+                        refractAmp: optics.refraction * clear,
+                        dispersion: optics.dispersion * clear,
+                        magnify: 0.06 * pc,
+                        saturation: 1.48,
+                        frost: frost * 0.65,
+                        tintColor: widget.isConnected
+                            ? c.accentMint
+                            : (c.isDark
+                                  ? const Color(0xFF2C2C2E)
+                                  : Colors.white),
+                        tintAlpha: widget.isConnected ? 0.08 : 0.02,
+                        rimIntensity: optics.rimIntensity * clear,
+                        topReflection: optics.topReflection * clear,
+                        innerShading: optics.innerShading * clear,
+                        causticStrength: optics.causticStrength * clear,
+                        bezelShine: optics.bezelShine * clear,
+                        shadows: [
+                          BoxShadow(
+                            color: Colors.black.withValues(
+                              alpha: optics.shadowOpacity * clear *
+                                  (c.isDark ? 3.2 : 1.3),
+                            ),
+                            blurRadius: math.max(optics.shadowSoftness, 6.0),
+                            offset: Offset(0, optics.shadowOffset * 0.45),
+                          ),
+                        ],
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
 
 /// Shared pill-shaped action button (e.g., connectivity check, test all, import).
 class PomeloPillButton extends StatelessWidget {
@@ -32,8 +796,14 @@ class PomeloPillButton extends StatelessWidget {
       padding: padding,
       alignment: expanded ? Alignment.center : null,
       decoration: BoxDecoration(
-        color: backgroundColor ?? c.accentYellowBg,
+        color: backgroundColor ?? c.accentPrimaryBg,
         borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: c.isDark
+              ? Colors.white.withValues(alpha: 0.08)
+              : Colors.white.withValues(alpha: 0.45),
+          width: 0.6,
+        ),
       ),
       child: Text(
         label,
@@ -55,7 +825,7 @@ class PomeloPillButton extends StatelessWidget {
           height: 1.15,
           leadingDistribution: TextLeadingDistribution.even,
           fontWeight: FontWeight.w600,
-          color: foregroundColor ?? c.accentYellowText,
+          color: foregroundColor ?? c.accentPrimaryText,
         ),
       ),
     );
@@ -71,7 +841,7 @@ class PomeloPillButton extends StatelessWidget {
   }
 }
 
-/// Elevated soft-bordered card matching PRD.html `.card`.
+/// Elevated translucent grouped card with specular top-edge highlight.
 class PomeloCard extends StatelessWidget {
   const PomeloCard({
     super.key,
@@ -81,8 +851,8 @@ class PomeloCard extends StatelessWidget {
     this.padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
     this.borderColor,
     this.backgroundColor,
-    this.borderRadius = 18,
-    this.borderWidth = 1,
+    this.borderRadius = 20,
+    this.borderWidth = 0.9,
   });
 
   final Widget child;
@@ -100,84 +870,369 @@ class PomeloCard extends StatelessWidget {
     final interactive = onTap != null || onLongPress != null;
     final radius = BorderRadius.circular(borderRadius);
     final content = Padding(padding: padding, child: child);
+    final hasCustomBorder = borderColor != null;
+
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       decoration: BoxDecoration(
         color: backgroundColor ?? c.bgCard,
-        borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(
-          color: borderColor ?? c.borderSubtle,
-          width: borderWidth,
-        ),
+        borderRadius: radius,
         boxShadow: [
           BoxShadow(
             color: c.shadowCard,
-            blurRadius: 18,
-            offset: const Offset(0, 6),
+            blurRadius: c.isDark ? 16 : 14,
+            offset: const Offset(0, 5),
           ),
         ],
       ),
-      child: interactive
-          ? Material(
-              color: Colors.transparent,
-              borderRadius: radius,
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: onTap,
-                onLongPress: onLongPress,
+      child: CustomPaint(
+        foregroundPainter: SpecularGlassBorderPainter(
+          borderRadius: radius,
+          topColor: hasCustomBorder ? borderColor! : c.glassBorderTop,
+          midColor: hasCustomBorder ? borderColor! : c.borderSubtle,
+          bottomColor: hasCustomBorder ? borderColor! : c.borderSubtle,
+          strokeWidth: borderWidth,
+        ),
+        child: interactive
+            ? Material(
+                color: Colors.transparent,
                 borderRadius: radius,
-                child: content,
-              ),
-            )
-          : content,
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onTap,
+                  onLongPress: onLongPress,
+                  borderRadius: radius,
+                  child: content,
+                ),
+              )
+            : content,
+      ),
     );
   }
 }
 
-/// Custom candy-style switch matching PRD.html `.switch`.
-class PomeloSwitch extends StatelessWidget {
+/// Interactive Liquid Glass Switch ported verbatim in geometry, damped-spring
+/// physics, flick velocity, and frost-to-clear optical lens morph from
+/// `bilalgursen/liquid-glass` (`controls/Switch.tsx`, MIT).
+class PomeloSwitch extends StatefulWidget {
   const PomeloSwitch({super.key, required this.value, required this.onChanged});
 
   final bool value;
   final ValueChanged<bool> onChanged;
 
   @override
+  State<PomeloSwitch> createState() => _PomeloSwitchState();
+}
+
+class _PomeloSwitchState extends State<PomeloSwitch>
+    with SingleTickerProviderStateMixin {
+  // Exact Switch.tsx design units: TRACK 137x60, KNOB 81x51, lensScale 1.55.
+  static const double _designTrackW = 137.0;
+  static const double _designTrackH = 60.0;
+  static const double _designKnobW = 81.0;
+  static const double _designKnobH = 51.0;
+  static const double _designPad = (_designTrackH - _designKnobH) / 2.0;
+  static const double _designTravel = _designTrackW - _designKnobW - _designPad * 2.0;
+  static const double _lensScale = 1.55;
+  static const double _refraction = 26.0;
+  static const double _knobBounce = 0.30;
+  static const double _flickSpeed = 0.11; // px/ms
+  static const int _flickWindowMs = 80;
+  static const double _targetHeight = 28.0;
+
+  static const double _unit = _targetHeight / _designTrackH;
+  static const double _trackW = _designTrackW * _unit;
+  static const double _trackH = _targetHeight;
+
+  final GlobalKey _trackKey = GlobalKey();
+  late final Ticker _ticker;
+  Duration _lastElapsed = Duration.zero;
+
+  late GlassSpring _posSpring;
+  final GlassSpring _pressSpring = GlassSpring(0.0);
+
+  bool _pressed = false;
+  double? _dragPos;
+  double _dragStartX = 0.0;
+  double _dragStartPos = 0.0;
+  bool _dragMoved = false;
+  final List<({double x, int tMs})> _trail = [];
+  Offset? _cachedTrackOrigin;
+
+  @override
+  void initState() {
+    super.initState();
+    _posSpring = GlassSpring(widget.value ? 1.0 : 0.0);
+    _ticker = createTicker(_onTick);
+  }
+
+  @override
+  void didUpdateWidget(covariant PomeloSwitch oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value != widget.value && _dragPos == null) {
+      _wakeTicker();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  void _refreshTrackOrigin() {
+    final ro = _trackKey.currentContext?.findRenderObject();
+    if (ro is RenderBox && ro.hasSize && ro.attached) {
+      _cachedTrackOrigin = ro.localToGlobal(Offset.zero);
+    }
+  }
+
+  void _wakeTicker() {
+    _refreshTrackOrigin();
+    if (!_ticker.isActive) {
+      _lastElapsed = Duration.zero;
+      _ticker.start();
+    }
+  }
+
+  void _onTick(Duration elapsed) {
+    final dt = _lastElapsed == Duration.zero
+        ? 1 / 60
+        : ((elapsed - _lastElapsed).inMicroseconds / 1e6).clamp(0.001, 0.05);
+    _lastElapsed = elapsed;
+
+    final target = _dragPos ?? (widget.value ? 1.0 : 0.0);
+    final travelling = _dragPos == null && (_posSpring.x - target).abs() > 0.08;
+
+    final a = _dragPos != null
+        ? _posSpring.step(target, 40.0, 1.0, dt)
+        : _posSpring.step(target, 15.0, 1.0 - _knobBounce, dt);
+    final b = _pressSpring.step(_pressed || travelling ? 1.0 : 0.0, 16.0, 0.60, dt);
+
+    _refreshTrackOrigin();
+    if (mounted) setState(() {});
+    if (!a && !b) {
+      _ticker.stop();
+    }
+  }
+
+  void _recordTrail(double x, int tMs) {
+    _trail.add((x: x, tMs: tMs));
+    while (_trail.length > 2 && tMs - _trail.first.tMs > _flickWindowMs) {
+      _trail.removeAt(0);
+    }
+  }
+
+  void _commitValue(bool next) {
+    _pressed = false;
+    _dragPos = null;
+    _dragMoved = false;
+    _trail.clear();
+    _wakeTicker();
+    if (next != widget.value) {
+      widget.onChanged(next);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final c = context.pomelo;
+    final p = _pressSpring.x.clamp(-0.12, 1.15);
+    final pc = p.clamp(0.0, 1.0);
+    final pos = _posSpring.x;
+    final posClamped = pos.clamp(0.0, 1.0);
+
+    // Exact pressedLens() morph from physics.ts with frostAtRest = 1.0.
+    final frost = 1.0 - pc;
+    final clear = 1.0 - frost;
+    final knobW = (_designKnobW + (_designKnobW * _lensScale - _designKnobW) * p) * _unit;
+    final knobH = (_designKnobH + (_designKnobH * _lensScale - _designKnobH) * p) * _unit;
+    final cx = (_designPad + _designKnobW / 2.0 + pos * _designTravel) * _unit;
+    final cy = (_designTrackH / 2.0) * _unit;
+    final knobLeft = cx - knobW / 2.0;
+    final knobTop = cy - knobH / 2.0;
+
+    final k = (_designKnobH * _lensScale) / 120.0;
+    final optics = const GlassOptics().scaled(k, refractionOverride: _refraction * _unit);
+    final bevel = math.max(
+      (_designKnobH * 0.42 + (optics.bevelWidth - _designKnobH * 0.42) * pc) * _unit,
+      2.0,
+    );
+    final refract = (optics.restRefraction * _unit +
+            (_refraction * _unit - optics.restRefraction * _unit) * pc) *
+        (0.06 + 0.94 * clear);
+
+    final offTrack = c.isDark
+        ? const Color(0xFF3A3A3C)
+        : const Color(0xFFC6C5C9);
+    final trackColor = Color.lerp(offTrack, c.accentMint, posClamped)!;
+    final showLens = clear > 0.03;
+
+    final overrideRect = _cachedTrackOrigin != null
+        ? Rect.fromLTWH(
+            _cachedTrackOrigin!.dx + knobLeft,
+            _cachedTrackOrigin!.dy + knobTop,
+            knobW,
+            knobH,
+          )
+        : null;
+
     return GestureDetector(
-      onTap: () => onChanged(!value),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        width: 44,
-        height: 26,
-        padding: const EdgeInsets.all(2),
-        decoration: BoxDecoration(
-          color: value ? c.accentMint : c.bgCardSoft,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: value ? c.accentMint : c.borderSubtle,
-            width: 1,
-          ),
-        ),
-        child: AnimatedAlign(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutBack,
-          alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-          child: Container(
-            width: 20,
-            height: 20,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.15),
-                  blurRadius: 5,
-                  offset: const Offset(0, 2),
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (details) {
+        _pressed = true;
+        _dragStartX = details.localPosition.dx;
+        _dragStartPos = widget.value ? 1.0 : 0.0;
+        _dragMoved = false;
+        _trail.clear();
+        _recordTrail(
+          details.localPosition.dx,
+          DateTime.now().millisecondsSinceEpoch,
+        );
+        _wakeTicker();
+      },
+      onTapCancel: () {
+        if (_dragPos == null) {
+          _pressed = false;
+          _wakeTicker();
+        }
+      },
+      onTapUp: (_) {
+        _commitValue(!widget.value);
+      },
+      onHorizontalDragStart: (details) {
+        _pressed = true;
+        _dragStartX = details.localPosition.dx;
+        _dragStartPos = widget.value ? 1.0 : 0.0;
+        _dragMoved = true;
+        _dragPos = _dragStartPos;
+        _trail.clear();
+        _recordTrail(
+          details.localPosition.dx,
+          DateTime.now().millisecondsSinceEpoch,
+        );
+        _wakeTicker();
+      },
+      onHorizontalDragUpdate: (details) {
+        final travelPx = _designTravel * _unit;
+        final nextPos = (_dragStartPos + (details.localPosition.dx - _dragStartX) / travelPx)
+            .clamp(0.0, 1.0);
+        _dragPos = nextPos;
+        _recordTrail(
+          details.localPosition.dx,
+          DateTime.now().millisecondsSinceEpoch,
+        );
+        _wakeTicker();
+      },
+      onHorizontalDragEnd: (details) {
+        if (!_dragMoved) {
+          _commitValue(!widget.value);
+          return;
+        }
+        double speed = 0.0;
+        if (_trail.length >= 2) {
+          final dtMs = _trail.last.tMs - _trail.first.tMs;
+          if (dtMs > 0) speed = (_trail.last.x - _trail.first.x) / dtMs;
+        }
+        final vPxMs = (details.primaryVelocity ?? 0.0) / 1000.0;
+        if (vPxMs.abs() > speed.abs()) speed = vPxMs;
+        final next = speed.abs() >= _flickSpeed ? speed > 0 : (_dragPos ?? 0.0) > 0.5;
+        _commitValue(next);
+      },
+      onHorizontalDragCancel: () {
+        _pressed = false;
+        _dragPos = null;
+        _dragMoved = false;
+        _trail.clear();
+        _wakeTicker();
+      },
+      child: SizedBox(
+        key: _trackKey,
+        width: _trackW,
+        height: _trackH,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            // Flat iOS recessed pill track
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: trackColor,
+                  borderRadius: BorderRadius.circular(999),
                 ),
-              ],
+              ),
             ),
-          ),
+
+            // Resting pure white pill knob (exact Switch.tsx frostCenter/frostEdge)
+            if (frost > 0.02)
+              Positioned(
+                left: knobLeft,
+                top: knobTop,
+                width: knobW,
+                height: knobH,
+                child: Opacity(
+                  opacity: frost,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(999),
+                      gradient: const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0xFFFFFFFF), Color(0xFFE9EBEF)],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+            // Swollen clear refractive Liquid Glass droplet (bilalgursen optics)
+            if (showLens)
+              Positioned(
+                left: knobLeft,
+                top: knobTop,
+                width: knobW,
+                height: knobH,
+                child: IgnorePointer(
+                  child: LiquidGlassLens(
+                    overrideGlobalRect: overrideRect,
+                    borderRadius: knobH / 2.0,
+                    blurSigma: 0.0,
+                    bevelWidth: bevel,
+                    refractAmp: refract,
+                    dispersion: optics.dispersion * clear,
+                    magnify: 0.04 * pc,
+                    saturation: 1.38,
+                    frost: frost * 0.40,
+                    tintColor: Colors.white,
+                    tintAlpha: 0.0,
+                    rimIntensity: optics.rimIntensity * clear,
+                    topReflection: optics.topReflection * clear,
+                    innerShading: optics.innerShading * clear,
+                    causticStrength: optics.causticStrength * clear,
+                    bezelShine: optics.bezelShine * clear,
+                    shadows: [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: optics.shadowOpacity *
+                              (0.55 + 0.45 * pc) *
+                              clear *
+                              (c.isDark ? 2.8 : 1.15),
+                        ),
+                        blurRadius: math.max(
+                          optics.shadowSoftness * (0.6 + 0.4 * pc) * _unit,
+                          4.0,
+                        ),
+                        offset: Offset(
+                          0,
+                          optics.shadowOffset * (0.5 + 0.5 * pc) * _unit * 0.45,
+                        ),
+                      ),
+                    ],
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );
@@ -479,31 +1534,53 @@ class PomeloToast {
             child: Center(
               child: Material(
                 color: Colors.transparent,
-                child: Container(
+                child: PomeloGlassSurface(
+                  borderRadius: BorderRadius.circular(999),
+                  blurSigma: 12,
+                  tintColor: c.isDark ? const Color(0xFF1C1C1E) : Colors.white,
+                  tintAlpha: c.isDark ? 0.42 : 0.44,
+                  refractAmp: 14,
+                  bevelWidth: 16,
+                  chromatic: 0.12,
+                  saturation: 1.55,
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
+                    horizontal: 15,
+                    vertical: 9,
                   ),
-                  decoration: BoxDecoration(
-                    color: c.textPrimary,
-                    borderRadius: BorderRadius.circular(999),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.18),
-                        blurRadius: 16,
-                        offset: const Offset(0, 6),
+                  shadows: [
+                    BoxShadow(
+                      color: Colors.black.withValues(
+                        alpha: c.isDark ? 0.42 : 0.14,
+                      ),
+                      blurRadius: 20,
+                      offset: const Offset(0, 7),
+                    ),
+                  ],
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: c.accentPrimary,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          message,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
                     ],
-                  ),
-                  child: Text(
-                    message,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: c.bgPage,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
                   ),
                 ),
               ),
@@ -562,31 +1639,17 @@ Future<void> showGithubUpdateDialog(
   final c = context.pomelo;
   final shouldDownload = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      backgroundColor: c.bgCard,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      title: Text(
-        title,
-        style: TextStyle(
-          fontSize: 17,
-          fontWeight: FontWeight.w700,
-          color: c.textPrimary,
-        ),
-      ),
-      content: SingleChildScrollView(
-        child: Text(
-          releaseNotes,
-          style: TextStyle(
-            fontSize: 13.5,
-            height: 1.45,
-            color: c.textSecondary,
-          ),
-        ),
+    barrierColor: const Color(0x4D000000),
+    builder: (ctx) => PomeloGlassDialog(
+      title: Text(title),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 280),
+        child: SingleChildScrollView(child: Text(releaseNotes)),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(false),
-          child: Text(laterLabel, style: TextStyle(color: c.textMuted)),
+          child: Text(laterLabel, style: TextStyle(color: c.textSecondary)),
         ),
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(true),
@@ -594,7 +1657,7 @@ Future<void> showGithubUpdateDialog(
             downloadLabel,
             style: TextStyle(
               fontWeight: FontWeight.w700,
-              color: c.accentYellowText,
+              color: c.accentPrimaryText,
             ),
           ),
         ),

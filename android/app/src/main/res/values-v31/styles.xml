@@ -2,10 +2,10 @@
 <resources>
     <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">@drawable/launch_background</item>
-        <item name="android:windowSplashScreenBackground">#FDFBF5</item>
+        <item name="android:windowSplashScreenBackground">#F2F2F7</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/pomelo_splash_logo</item>
     </style>
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
-        <item name="android:windowBackground">#FDFBF5</item>
+        <item name="android:windowBackground">#F2F2F7</item>
     </style>
 </resources>

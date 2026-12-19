@@ -206,16 +206,16 @@ class AppStrings {
   String get languageDesc =>
       isEn ? 'Switch between Chinese and English' : '支持简体中文与 English 实时切换';
 
-  String get themeLight => isEn ? 'Warm Cream ▾' : '奶黄浅色 ▾';
-  String get themeDark => isEn ? 'Eye-Care Dark ▾' : '护眼深色 ▾';
+  String get themeLight => isEn ? 'System Light ▾' : '液态浅色 ▾';
+  String get themeDark => isEn ? 'System Dark ▾' : '深色玻璃 ▾';
   String get themeSystem => isEn ? 'System ▾' : '跟随系统 ▾';
-  String get themeLightName => isEn ? 'Warm Cream' : '奶黄浅色';
-  String get themeDarkName => isEn ? 'Eye-Care Dark' : '护眼深色';
+  String get themeLightName => isEn ? 'System Light' : '液态浅色';
+  String get themeDarkName => isEn ? 'System Dark' : '深色玻璃';
   String get themeSystemName => isEn ? 'System' : '跟随系统';
   String get themeLightDesc =>
-      isEn ? 'Soft warm candy cream palette' : '温暖柔和的糖果奶黄配色';
+      isEn ? 'System palette with translucent liquid glass' : '系统蓝白配色与通透液态玻璃';
   String get themeDarkDesc =>
-      isEn ? 'Low-contrast dark canvas for night comfort' : '低对比炭黑底色，夜间舒适护眼';
+      isEn ? 'True black canvas with frosted dark glass' : '纯黑底色与深色毛玻璃质感';
   String get themeSystemDesc =>
       isEn ? 'Follow device dark mode setting' : '随手机深色模式自动切换';
 

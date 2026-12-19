@@ -289,7 +289,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                       height: 18,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: c.accentYellow,
+                        color: c.accentPrimary,
                       ),
                     )
                   : PomeloSwitch(
@@ -400,7 +400,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                       height: 16,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: c.accentYellow,
+                        color: c.accentPrimary,
                       ),
                     )
                   : Icon(Icons.sync_rounded, size: 18, color: c.textMuted),
@@ -463,25 +463,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
     final c = context.pomelo;
     final relaunch = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: c.bgCard,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          s.tunAdminRequiredTitle,
-          style: TextStyle(
-            fontSize: 16.5,
-            fontWeight: FontWeight.w700,
-            color: c.textPrimary,
-          ),
-        ),
-        content: Text(
-          s.tunAdminRequiredBody,
-          style: TextStyle(fontSize: 13.5, color: c.textSecondary),
-        ),
+      barrierColor: const Color(0x4D000000),
+      builder: (ctx) => PomeloGlassDialog(
+        title: Text(s.tunAdminRequiredTitle),
+        content: Text(s.tunAdminRequiredBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(s.cancelBtn, style: TextStyle(color: c.textMuted)),
+            child: Text(s.cancelBtn, style: TextStyle(color: c.textSecondary)),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
@@ -489,7 +478,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
               s.relaunchAsAdminBtn,
               style: TextStyle(
                 fontWeight: FontWeight.w700,
-                color: c.accentYellowText,
+                color: c.accentPrimaryText,
               ),
             ),
           ),
@@ -550,25 +539,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
           ),
         ];
 
-        return Container(
+        return PomeloGlassSheet(
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
-          decoration: BoxDecoration(
-            color: c.bgSheet,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-            border: Border(top: BorderSide(color: c.borderSubtle)),
-          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 38,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 14),
-                decoration: BoxDecoration(
-                  color: c.borderSubtle,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -594,12 +569,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                     }
                   },
                   borderRadius: 16,
-                  borderWidth: 1.4,
-                  borderColor: current == opt.$1
-                      ? c.accentYellow
-                      : c.borderSubtle,
+                  borderWidth: current == opt.$1 ? 1.4 : 0.9,
+                  borderColor: current == opt.$1 ? c.accentPrimary : null,
                   backgroundColor: current == opt.$1
-                      ? c.accentYellowBg
+                      ? c.accentPrimaryBg
                       : c.bgCard,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
@@ -611,7 +584,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                         opt.$4,
                         size: 20,
                         color: current == opt.$1
-                            ? c.accentYellowText
+                            ? c.accentPrimaryText
                             : c.textSecondary,
                       ),
                       const SizedBox(width: 12),
@@ -641,7 +614,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                         Icon(
                           Icons.check_circle_rounded,
                           size: 20,
-                          color: c.accentYellow,
+                          color: c.accentPrimary,
                         ),
                     ],
                   ),
@@ -674,28 +647,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
       builder: (sheetCtx) {
         final c = sheetCtx.pomelo;
         final bottomInset = MediaQuery.of(sheetCtx).viewInsets.bottom;
-        return Container(
+        return PomeloGlassSheet(
           padding: EdgeInsets.fromLTRB(18, 12, 18, 24 + bottomInset),
-          decoration: BoxDecoration(
-            color: c.bgSheet,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-            border: Border(top: BorderSide(color: c.borderSubtle)),
-          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 14),
-                  decoration: BoxDecoration(
-                    color: c.borderSubtle,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-              ),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -730,7 +687,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(color: c.accentYellow, width: 1.5),
+                    borderSide: BorderSide(color: c.accentPrimary, width: 1.5),
                   ),
                 ),
               ),
@@ -758,8 +715,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                 width: double.infinity,
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: c.accentYellow,
-                    foregroundColor: const Color(0xFF2D2A24),
+                    backgroundColor: c.accentPrimary,
+                    foregroundColor: c.onAccentPrimary,
                     elevation: 0,
                     padding: const EdgeInsets.symmetric(vertical: 13),
                     shape: RoundedRectangleBorder(
@@ -844,25 +801,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
           (AppLocalePreference.en, 'English', 'English UI'),
         ];
 
-        return Container(
+        return PomeloGlassSheet(
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
-          decoration: BoxDecoration(
-            color: c.bgSheet,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-            border: Border(top: BorderSide(color: c.borderSubtle)),
-          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 38,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 14),
-                decoration: BoxDecoration(
-                  color: c.borderSubtle,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -892,12 +835,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                     }
                   },
                   borderRadius: 16,
-                  borderWidth: 1.4,
-                  borderColor: current == opt.$1
-                      ? c.accentYellow
-                      : c.borderSubtle,
+                  borderWidth: current == opt.$1 ? 1.4 : 0.9,
+                  borderColor: current == opt.$1 ? c.accentPrimary : null,
                   backgroundColor: current == opt.$1
-                      ? c.accentYellowBg
+                      ? c.accentPrimaryBg
                       : c.bgCard,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
@@ -931,7 +872,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                         Icon(
                           Icons.check_circle_rounded,
                           size: 20,
-                          color: c.accentYellow,
+                          color: c.accentPrimary,
                         ),
                     ],
                   ),
@@ -962,31 +903,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
             final notifier = sheetRef.read(settingsProvider.notifier);
             final bottomInset = MediaQuery.of(ctx).viewInsets.bottom;
 
-            return Container(
+            return PomeloGlassSheet(
               padding: EdgeInsets.fromLTRB(18, 12, 18, 24 + bottomInset),
-              decoration: BoxDecoration(
-                color: c.bgSheet,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(26),
-                ),
-                border: Border(top: BorderSide(color: c.borderSubtle)),
-              ),
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Center(
-                      child: Container(
-                        width: 38,
-                        height: 4,
-                        margin: const EdgeInsets.only(bottom: 14),
-                        decoration: BoxDecoration(
-                          color: c.borderSubtle,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      ),
-                    ),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -1117,7 +1040,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
                           borderSide: BorderSide(
-                            color: c.accentYellow,
+                            color: c.accentPrimary,
                             width: 1.5,
                           ),
                         ),
@@ -1128,8 +1051,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                       width: double.infinity,
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: c.accentYellow,
-                          foregroundColor: const Color(0xFF2D2A24),
+                          backgroundColor: c.accentPrimary,
+                          foregroundColor: c.onAccentPrimary,
                           elevation: 0,
                           padding: const EdgeInsets.symmetric(vertical: 13),
                           shape: RoundedRectangleBorder(
@@ -1229,31 +1152,45 @@ class _SettingsCardGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.pomelo;
+    final radius = BorderRadius.circular(20);
     return Container(
       decoration: BoxDecoration(
         color: c.bgCard,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: c.borderSubtle),
+        borderRadius: radius,
         boxShadow: [
           BoxShadow(
             color: c.shadowCard,
-            blurRadius: 18,
-            offset: const Offset(0, 6),
+            blurRadius: c.isDark ? 16 : 14,
+            offset: const Offset(0, 5),
           ),
         ],
       ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(18),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          children: [
-            for (var i = 0; i < children.length; i++) ...[
-              children[i],
-              if (i < children.length - 1)
-                Divider(height: 1, thickness: 1, color: c.borderSubtle),
+      child: CustomPaint(
+        foregroundPainter: SpecularGlassBorderPainter(
+          borderRadius: radius,
+          topColor: c.glassBorderTop,
+          midColor: c.borderSubtle,
+          bottomColor: c.borderSubtle,
+          strokeWidth: 0.9,
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: radius,
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              for (var i = 0; i < children.length; i++) ...[
+                children[i],
+                if (i < children.length - 1)
+                  Divider(
+                    height: 1,
+                    thickness: 0.7,
+                    indent: 16,
+                    color: c.separator,
+                  ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -1375,25 +1312,11 @@ class _ConnectionsAndLogsSheetState
         ? logs
         : logs.where((l) => l.type.toLowerCase() == _logLevelFilter).toList();
 
-    return Container(
+    return PomeloGlassSheet(
       height: MediaQuery.of(context).size.height * 0.80,
       padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
-      decoration: BoxDecoration(
-        color: c.bgSheet,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-        border: Border(top: BorderSide(color: c.borderSubtle)),
-      ),
       child: Column(
         children: [
-          Container(
-            width: 38,
-            height: 4,
-            margin: const EdgeInsets.only(bottom: 14),
-            decoration: BoxDecoration(
-              color: c.borderSubtle,
-              borderRadius: BorderRadius.circular(999),
-            ),
-          ),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -1506,7 +1429,7 @@ class _ConnectionsAndLogsSheetState
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: c.accentYellow),
+                    borderSide: BorderSide(color: c.accentPrimary),
                   ),
                 ),
               ),
@@ -1527,10 +1450,10 @@ class _ConnectionsAndLogsSheetState
                       child: PomeloPillButton(
                         label: item.$2,
                         backgroundColor: _logLevelFilter == item.$1
-                            ? c.accentYellowBg
+                            ? c.accentPrimaryBg
                             : c.bgCardSoft,
                         foregroundColor: _logLevelFilter == item.$1
-                            ? c.accentYellowText
+                            ? c.accentPrimaryText
                             : c.textSecondary,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
@@ -1781,25 +1704,11 @@ class _PerAppSheetState extends ConsumerState<_PerAppSheet> {
               )
               .toList();
 
-    return Container(
+    return PomeloGlassSheet(
       height: MediaQuery.of(context).size.height * 0.78,
       padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
-      decoration: BoxDecoration(
-        color: c.bgSheet,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-        border: Border(top: BorderSide(color: c.borderSubtle)),
-      ),
       child: Column(
         children: [
-          Container(
-            width: 38,
-            height: 4,
-            margin: const EdgeInsets.only(bottom: 14),
-            decoration: BoxDecoration(
-              color: c.borderSubtle,
-              borderRadius: BorderRadius.circular(999),
-            ),
-          ),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -1877,7 +1786,7 @@ class _PerAppSheetState extends ConsumerState<_PerAppSheet> {
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: c.accentYellow),
+                borderSide: BorderSide(color: c.accentPrimary),
               ),
             ),
           ),
@@ -1997,25 +1906,11 @@ class _RulesAndProvidersSheetState
                 r.proxy.toLowerCase().contains(q);
           }).toList();
 
-    return Container(
+    return PomeloGlassSheet(
       height: MediaQuery.of(context).size.height * 0.80,
       padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
-      decoration: BoxDecoration(
-        color: c.bgSheet,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-        border: Border(top: BorderSide(color: c.borderSubtle)),
-      ),
       child: Column(
         children: [
-          Container(
-            width: 38,
-            height: 4,
-            margin: const EdgeInsets.only(bottom: 14),
-            decoration: BoxDecoration(
-              color: c.borderSubtle,
-              borderRadius: BorderRadius.circular(999),
-            ),
-          ),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -2119,7 +2014,7 @@ class _RulesAndProvidersSheetState
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: c.accentYellow),
+                    borderSide: BorderSide(color: c.accentPrimary),
                   ),
                 ),
               ),
@@ -2263,7 +2158,7 @@ class _RulesAndProvidersSheetState
                                       vertical: 2,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: c.accentYellowBg,
+                                      color: c.accentPrimaryBg,
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(
@@ -2271,7 +2166,7 @@ class _RulesAndProvidersSheetState
                                       style: TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.w700,
-                                        color: c.accentYellowText,
+                                        color: c.accentPrimaryText,
                                       ),
                                     ),
                                   ),
@@ -2393,25 +2288,11 @@ class _AboutSheetState extends ConsumerState<_AboutSheet> {
 
     return SafeArea(
       top: false,
-      child: Container(
+      child: PomeloGlassSheet(
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
-        decoration: BoxDecoration(
-          color: c.bgSheet,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-          border: Border(top: BorderSide(color: c.borderSubtle)),
-        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 38,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: 14),
-              decoration: BoxDecoration(
-                color: c.borderSubtle,
-                borderRadius: BorderRadius.circular(999),
-              ),
-            ),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -2455,7 +2336,7 @@ class _AboutSheetState extends ConsumerState<_AboutSheet> {
                             height: 16,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: c.accentYellow,
+                              color: c.accentPrimary,
                             ),
                           )
                         : Icon(
@@ -2579,28 +2460,12 @@ class _AdBlockAllowlistSheetState
         .toList();
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
-    return Container(
+    return PomeloGlassSheet(
       height: MediaQuery.of(context).size.height * 0.78,
       padding: EdgeInsets.fromLTRB(18, 12, 18, 24 + bottomInset),
-      decoration: BoxDecoration(
-        color: c.bgSheet,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-        border: Border(top: BorderSide(color: c.borderSubtle)),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Center(
-            child: Container(
-              width: 38,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: 14),
-              decoration: BoxDecoration(
-                color: c.borderSubtle,
-                borderRadius: BorderRadius.circular(999),
-              ),
-            ),
-          ),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -2640,7 +2505,7 @@ class _AdBlockAllowlistSheetState
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: c.accentYellow, width: 1.5),
+                      borderSide: BorderSide(color: c.accentPrimary, width: 1.5),
                     ),
                   ),
                 ),
@@ -2648,8 +2513,8 @@ class _AdBlockAllowlistSheetState
               const SizedBox(width: 8),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: c.accentYellow,
-                  foregroundColor: const Color(0xFF2D2A24),
+                  backgroundColor: c.accentPrimary,
+                  foregroundColor: c.onAccentPrimary,
                   elevation: 0,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 16,

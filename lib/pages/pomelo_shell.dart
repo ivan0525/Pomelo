@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -135,27 +134,14 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
     try {
       final shouldRestart = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: c.bgCard,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          title: Text(
-            s.updateReadyTitle,
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-              color: c.textPrimary,
-            ),
-          ),
-          content: Text(
-            s.updateReadyBody,
-            style: TextStyle(fontSize: 13.5, color: c.textSecondary),
-          ),
+        barrierColor: const Color(0x4D000000),
+        builder: (ctx) => PomeloGlassDialog(
+          title: Text(s.updateReadyTitle),
+          content: Text(s.updateReadyBody),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(s.laterBtn, style: TextStyle(color: c.textMuted)),
+              child: Text(s.laterBtn, style: TextStyle(color: c.textSecondary)),
             ),
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(true),
@@ -163,7 +149,7 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
                 s.restartNowBtn,
                 style: TextStyle(
                   fontWeight: FontWeight.w700,
-                  color: c.accentYellowText,
+                  color: c.accentPrimaryText,
                 ),
               ),
             ),
@@ -286,110 +272,214 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
     }
     final c = context.pomelo;
     final activeIndex = ref.watch(activeTabProvider);
+    final isConnected = ref.watch(
+      pomeloControllerProvider.select((r) => r.isConnected),
+    );
     final settings = ref.watch(settingsProvider);
     final s = AppStrings.of(context, settings.locale);
     final tabs = [
-      (icon: Icons.bolt_rounded, label: s.tabConnect),
-      (icon: Icons.public_rounded, label: s.tabProxies),
-      (icon: Icons.description_outlined, label: s.tabProfiles),
-      (icon: Icons.settings_outlined, label: s.tabSettings),
+      (
+        icon: Icons.bolt_outlined,
+        activeIcon: Icons.bolt_rounded,
+        label: s.tabConnect,
+      ),
+      (
+        icon: Icons.public_outlined,
+        activeIcon: Icons.public_rounded,
+        label: s.tabProxies,
+      ),
+      (
+        icon: Icons.description_outlined,
+        activeIcon: Icons.description_rounded,
+        label: s.tabProfiles,
+      ),
+      (
+        icon: Icons.settings_outlined,
+        activeIcon: Icons.settings_rounded,
+        label: s.tabSettings,
+      ),
     ];
+    final bottomInset = MediaQuery.of(context).padding.bottom;
 
     return Scaffold(
       backgroundColor: c.bgPage,
       resizeToAvoidBottomInset: false,
-      body: SafeArea(
-        bottom: false,
-        child: Stack(
-          children: [
-            IndexedStack(
-              index: activeIndex,
-              children: const [
-                DashboardPage(),
-                ProxiesPage(),
-                ProfilesPage(),
-                SettingsPage(),
-              ],
-            ),
+      body: PomeloAmbientCanvas(
+        isConnected: isConnected,
+        child: SafeArea(
+          bottom: false,
+          child: Stack(
+            children: [
+              IndexedStack(
+                index: activeIndex,
+                children: const [
+                  DashboardPage(),
+                  ProxiesPage(),
+                  ProfilesPage(),
+                  SettingsPage(),
+                ],
+              ),
 
-            // Floating frosted-glass capsule navigation bar matching PRD.html `.bottom-nav`
-            Positioned(
-              left: 16,
-              right: 16,
-              bottom: MediaQuery.of(context).padding.bottom + 14,
-              child: Container(
-                height: 64,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(28),
-                  boxShadow: [
-                    BoxShadow(
-                      color: c.shadowNav,
-                      blurRadius: 30,
-                      offset: const Offset(0, 10),
-                    ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(28),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                    child: Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: c.bgNav,
-                        borderRadius: BorderRadius.circular(28),
-                        border: Border.all(color: c.borderSubtle),
-                      ),
-                      child: Row(
-                        children: [
-                          for (var i = 0; i < tabs.length; i++)
-                            Expanded(
-                              child: GestureDetector(
-                                onTap: () =>
-                                    ref.read(activeTabProvider.notifier).state =
-                                        i,
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 200),
-                                  decoration: BoxDecoration(
-                                    color: activeIndex == i
-                                        ? c.accentYellowBg
-                                        : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(22),
-                                  ),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(
-                                        tabs[i].icon,
-                                        size: 20,
-                                        color: activeIndex == i
-                                            ? c.accentYellowText
-                                            : c.textSecondary,
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        tabs[i].label,
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                          color: activeIndex == i
-                                              ? c.accentYellowText
-                                              : c.textSecondary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
+              // Subtle bottom edge scrim so content softly transitions behind dock
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: bottomInset + 96,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          c.bgPageBottom.withValues(alpha: 0.0),
+                          c.bgPageBottom.withValues(
+                            alpha: c.isDark ? 0.34 : 0.18,
+                          ),
                         ],
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+
+              // Floating Liquid Glass capsule tab bar with live GLSL refraction
+              Positioned(
+                left: 18,
+                right: 18,
+                bottom: bottomInset + 14,
+                child: PomeloGlassSurface(
+                  borderRadius: BorderRadius.circular(999),
+                  blurSigma: 7,
+                  tintColor: c.isDark
+                      ? const Color(0xFF1A1B20)
+                      : Colors.white,
+                  tintAlpha: c.isDark ? 0.24 : 0.14,
+                  refractAmp: 22,
+                  bevelWidth: 22,
+                  chromatic: 0.14,
+                  saturation: 1.65,
+                  magnify: 0.035,
+                  padding: const EdgeInsets.all(5),
+                  shadows: [
+                    BoxShadow(
+                      color: Colors.black.withValues(
+                        alpha: c.isDark ? 0.45 : 0.14,
+                      ),
+                      blurRadius: 26,
+                      offset: const Offset(0, 10),
+                    ),
+                    BoxShadow(
+                      color: Colors.black.withValues(
+                        alpha: c.isDark ? 0.20 : 0.04,
+                      ),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                  child: SizedBox(
+                    height: 56,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final itemWidth = constraints.maxWidth / tabs.length;
+                        return Stack(
+                          children: [
+                            // Sliding clear glass pill indicator
+                            AnimatedPositioned(
+                              duration: const Duration(milliseconds: 280),
+                              curve: Curves.easeOutBack,
+                              left: activeIndex * itemWidth,
+                              top: 0,
+                              bottom: 0,
+                              width: itemWidth,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(999),
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: c.isDark
+                                        ? [
+                                            Colors.white.withValues(alpha: 0.20),
+                                            Colors.white.withValues(alpha: 0.08),
+                                          ]
+                                        : [
+                                            Colors.white.withValues(alpha: 0.62),
+                                            c.accentPrimary.withValues(
+                                              alpha: 0.10,
+                                            ),
+                                          ],
+                                  ),
+                                  border: Border.all(
+                                    color: c.isDark
+                                        ? Colors.white.withValues(alpha: 0.24)
+                                        : Colors.white.withValues(alpha: 0.88),
+                                    width: 0.85,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(
+                                        alpha: c.isDark ? 0.28 : 0.07,
+                                      ),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 3),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+
+                            Row(
+                              children: [
+                                for (var i = 0; i < tabs.length; i++)
+                                  Expanded(
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () => ref
+                                          .read(activeTabProvider.notifier)
+                                          .state = i,
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Icon(
+                                            activeIndex == i
+                                                ? tabs[i].activeIcon
+                                                : tabs[i].icon,
+                                            size: 21,
+                                            color: activeIndex == i
+                                                ? c.accentPrimary
+                                                : c.textSecondary,
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            tabs[i].label,
+                                            style: TextStyle(
+                                              fontSize: 10.5,
+                                              fontWeight: activeIndex == i
+                                                  ? FontWeight.w700
+                                                  : FontWeight.w500,
+                                              color: activeIndex == i
+                                                  ? c.accentPrimary
+                                                  : c.textSecondary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
