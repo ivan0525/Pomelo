@@ -10,6 +10,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.1.8] - 2026-12-19
+
+### Added
+- **Optical Liquid Glass Shader & Controls**: Added `shaders/liquid_glass.frag` and `lib/widgets/liquid_glass.dart` (ported from `bilalgursen/liquid-glass` under MIT for Flutter 3.44 / Impeller `ui.ImageFilter.shader`) with 7-tap bezel refraction, spectral RGB dispersion, 3-layer inner thickness shading, studio rim light with Fresnel, warm bottom caustic, diagonal `1.22dp` Glisse bezel shine, and damped harmonic spring physics (`GlassSpring`). Falls back gracefully to frosted blur on non-Impeller backends.
+- **Interactive Liquid Glass Switch & Mode Control**: Rebuilt `PomeloSwitch` with proportional pill geometry, velocity-based flick detection, and `1.55×` clear optical lens morphing on press/drag; replaced the mobile dashboard mode bar with draggable spring-driven `PomeloLiquidModeControl`.
+
+### Changed
+- **iOS System Palette & Translucent Mobile UI**: Redesigned mobile `System Light` (`#F2F2F7`, `#007AFF`, `#34C759`, `#FF9500`, `#FF3B30`) and `System Dark` (`#000000`, `#1C1C1E`, `#0A84FF`, `#30D158`, `#FF9F0A`, `#FF453A`) themes in `PomeloColors` (keeping Windows `DesktopPalette` unchanged), separating primary blue accent from semantic orange warnings.
+- **Edge-to-Edge Shell, Dock, Hero Button & Sheets**: Enabled Android edge-to-edge transparent system bars with adaptive icons, wrapped the mobile shell in `PomeloAmbientCanvas`, converted the bottom dock, hero power button (disconnected/connecting state), toast pill, dialogs, and modal bottom sheets to refractive Liquid Glass surfaces, and added specular borders with hairline separators across cards, proxy groups, profiles, settings, and the QR scanner.
+- **Android Splash & Home Widget Colors**: Updated splash screen backgrounds, `launch_background.xml`, and home widget drawables/layout to match the `#F2F2F7` / `#000000` / `#007AFF` palette.
+- **Theme Labels**: Renamed mobile theme options in `AppStrings` to `液态浅色 / System Light` and `深色玻璃 / System Dark`.
+
+---
+
 ## [1.1.7] - 2026-12-15
 
 ### Changed

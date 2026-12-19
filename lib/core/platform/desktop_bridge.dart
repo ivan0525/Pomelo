@@ -259,8 +259,8 @@ class DesktopBridge {
         'getAppVersion',
       );
       if (map == null) return null;
-      final name = (map['versionName'] as String?) ?? '1.1.7';
-      final code = (map['versionCode'] as num?)?.toInt() ?? 18;
+      final name = (map['versionName'] as String?) ?? '1.1.8';
+      final code = (map['versionCode'] as num?)?.toInt() ?? 19;
       return (versionName: name, versionCode: code);
     } on MissingPluginException {
       return null;
