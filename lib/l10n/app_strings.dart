@@ -475,6 +475,28 @@ class AppStrings {
   String get otaCloseBtn => isEn ? 'Close' : '关闭';
   String otaInstallerSize(String size) =>
       isEn ? 'Installer size: $size' : '安装包大小：$size';
+  String get updateAvailablePromptBody => isEn
+      ? 'A new version is available. Download and install now?'
+      : '检测到新版本可用，是否立即下载并安装？';
+  String get androidOtaPromptBody => isEn
+      ? 'Tap "Update Now" to download and install inside the app.'
+      : '点击「立即更新」将在应用内下载并调起安装。';
+  String get otaCancelBtn => isEn ? 'Cancel' : '取消';
+  String get otaInstallPermissionTitle =>
+      isEn ? 'Allow App Installs' : '需要安装权限';
+  String get otaInstallPermissionBody => isEn
+      ? 'Please allow Pomelo to install unknown apps in system settings. Return here to continue automatically.'
+      : '请在系统设置中允许 Pomelo「安装未知应用」，返回应用后将自动继续安装。';
+  String get otaContinueInstallBtn => isEn ? 'Continue Install' : '继续安装';
+  String get otaInstallerOpenedTitle =>
+      isEn ? 'Installer Ready' : '已调起安装器';
+  String get otaInstallerOpenedText => isEn
+      ? 'Follow the system prompt to complete the update.'
+      : '请按照系统安装提示完成更新。';
+  String get otaReinstallBtn => isEn ? 'Install Again' : '重新安装';
+  String get otaMissingChecksumError => isEn
+      ? 'Checksum file unavailable for verification. Retry or open in browser.'
+      : '未找到校验文件，无法完成完整性校验，请重试或使用浏览器下载。';
   String sidebarUpdateAvailable(String version) =>
       isEn ? 'Update $version available' : '发现新版本 $version';
   String get delayUrlUpdated => isEn ? 'Latency test URL updated' : '已更新测速地址';

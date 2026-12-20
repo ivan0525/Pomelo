@@ -51,11 +51,11 @@ class GlassOptics {
     this.bevelWidth = 62.0,
     this.magnification = 0.0,
     this.dispersion = 0.12,
-    this.rimIntensity = 0.55,
-    this.topReflection = 0.30,
-    this.innerShading = 0.10,
-    this.causticStrength = 0.08,
-    this.bezelShine = 0.72,
+    this.rimIntensity = 0.68,
+    this.topReflection = 0.12,
+    this.innerShading = 0.045,
+    this.causticStrength = 0.10,
+    this.bezelShine = 0.85,
     this.shadowOpacity = 0.12,
     this.shadowSoftness = 34.0,
     this.shadowOffset = 22.0,
@@ -140,11 +140,11 @@ class LiquidGlassLens extends StatefulWidget {
     this.frost = 0.0,
     this.tintColor,
     this.tintAlpha = 0.0,
-    this.rimIntensity = 0.55,
-    this.topReflection = 0.30,
-    this.innerShading = 0.10,
-    this.causticStrength = 0.08,
-    this.bezelShine = 0.72,
+    this.rimIntensity = 0.68,
+    this.topReflection = 0.12,
+    this.innerShading = 0.045,
+    this.causticStrength = 0.10,
+    this.bezelShine = 0.85,
     this.shadows,
     this.padding,
     this.enabled = true,
@@ -179,7 +179,12 @@ class LiquidGlassLens extends StatefulWidget {
 
 class _LiquidGlassLensState extends State<LiquidGlassLens> {
   final GlobalKey _key = GlobalKey();
+  final GlobalKey _childKey = GlobalKey();
   ui.FragmentShader? _shader;
+  final List<ui.FragmentShader> _retiredShaders = [];
+  bool _disposeScheduled = false;
+  ui.ImageFilter? _cachedFilter;
+  List<Object>? _cachedFilterSig;
   Rect? _lastGlobalRect;
   double _lastDpr = 0.0;
   bool _updateScheduled = false;
@@ -206,7 +211,34 @@ class _LiquidGlassLensState extends State<LiquidGlassLens> {
   void dispose() {
     LiquidGlassShader.ready.removeListener(_onShaderReady);
     _shader?.dispose();
+    for (final s in _retiredShaders) {
+      s.dispose();
+    }
+    _retiredShaders.clear();
     super.dispose();
+  }
+
+  void _retireShader(ui.FragmentShader shader) {
+    _retiredShaders.add(shader);
+    if (_disposeScheduled) return;
+    _disposeScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _disposeScheduled = false;
+      // Keep the most recent retired handle one extra frame so an in-flight
+      // raster pass on Android/Impeller never reads a freed shader.
+      if (_retiredShaders.length <= 1) return;
+      final toDispose = _retiredShaders.removeAt(0);
+      toDispose.dispose();
+      if (_retiredShaders.isNotEmpty && mounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          for (final s in _retiredShaders) {
+            s.dispose();
+          }
+          _retiredShaders.clear();
+        });
+      }
+    });
   }
 
   void _onShaderReady() {
@@ -253,12 +285,51 @@ class _LiquidGlassLensState extends State<LiquidGlassLens> {
       );
     }
 
-    _shader?.dispose();
-    final shader = program.fragmentShader();
-    _shader = shader;
-
     final tint =
         widget.tintColor ?? (c.isDark ? const Color(0xFF1C1C1E) : Colors.white);
+    final sig = <Object>[
+      program,
+      rect.left,
+      rect.top,
+      rect.width,
+      rect.height,
+      dpr,
+      c.isDark,
+      widget.borderRadius,
+      widget.bevelWidth,
+      widget.refractAmp,
+      widget.dispersion,
+      widget.magnify,
+      widget.saturation,
+      widget.frost,
+      tint.toARGB32(),
+      widget.tintAlpha,
+      widget.rimIntensity,
+      widget.topReflection,
+      widget.innerShading,
+      widget.causticStrength,
+      widget.bezelShine,
+      widget.blurSigma,
+    ];
+    if (_cachedFilter != null && _cachedFilterSig != null) {
+      bool same = _cachedFilterSig!.length == sig.length;
+      if (same) {
+        for (int i = 0; i < sig.length; i++) {
+          if (_cachedFilterSig![i] != sig[i]) {
+            same = false;
+            break;
+          }
+        }
+      }
+      if (same) return _cachedFilter!;
+    }
+
+    final previous = _shader;
+    if (previous != null) {
+      _retireShader(previous);
+    }
+    final shader = program.fragmentShader();
+    _shader = shader;
 
     // Floats 0, 1 are auto-populated with u_size by Impeller.
     shader
@@ -286,17 +357,19 @@ class _LiquidGlassLensState extends State<LiquidGlassLens> {
       ..setFloat(23, dpr);
 
     final shaderFilter = ui.ImageFilter.shader(shader);
-    if (widget.blurSigma > 0.15) {
-      return ui.ImageFilter.compose(
-        outer: shaderFilter,
-        inner: ui.ImageFilter.blur(
-          sigmaX: widget.blurSigma,
-          sigmaY: widget.blurSigma,
-          tileMode: TileMode.clamp,
-        ),
-      );
-    }
-    return shaderFilter;
+    final filter = widget.blurSigma > 0.15
+        ? ui.ImageFilter.compose(
+            outer: shaderFilter,
+            inner: ui.ImageFilter.blur(
+              sigmaX: widget.blurSigma,
+              sigmaY: widget.blurSigma,
+              tileMode: TileMode.clamp,
+            ),
+          )
+        : shaderFilter;
+    _cachedFilter = filter;
+    _cachedFilterSig = sig;
+    return filter;
   }
 
   @override
@@ -304,9 +377,13 @@ class _LiquidGlassLensState extends State<LiquidGlassLens> {
     final c = context.pomelo;
     final radius =
         widget.clipBorderRadius ?? BorderRadius.circular(widget.borderRadius);
-    final paddedChild = widget.padding != null
-        ? Padding(padding: widget.padding!, child: widget.child)
-        : widget.child;
+    // Preserve child element/animation state across enabled toggles.
+    final paddedChild = KeyedSubtree(
+      key: _childKey,
+      child: widget.padding != null
+          ? Padding(padding: widget.padding!, child: widget.child)
+          : widget.child,
+    );
 
     final effectiveRect = widget.overrideGlobalRect ?? _lastGlobalRect;
     final effectiveDpr = widget.overrideGlobalRect != null
@@ -317,12 +394,16 @@ class _LiquidGlassLensState extends State<LiquidGlassLens> {
       _scheduleRectUpdate();
     }
 
+    final shadows = widget.shadows;
     if (!widget.enabled) {
-      return Container(
+      if (shadows == null || shadows.isEmpty) {
+        return SizedBox(key: _key, child: paddedChild);
+      }
+      return CustomPaint(
         key: _key,
-        decoration: BoxDecoration(
+        painter: _OuterGlassShadowPainter(
           borderRadius: radius,
-          boxShadow: widget.shadows,
+          shadows: shadows,
         ),
         child: paddedChild,
       );
@@ -339,41 +420,91 @@ class _LiquidGlassLensState extends State<LiquidGlassLens> {
             sigmaY: widget.blurSigma > 0.15 ? widget.blurSigma : 10,
           );
 
-    return Container(
-      key: _key,
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        boxShadow: widget.shadows,
-      ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: BackdropFilter(
-          filter: filter,
-          child: useShader
-              ? paddedChild
-              : DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: radius,
-                    color: (widget.tintColor ??
-                            (c.isDark ? const Color(0xFF1C1C1E) : Colors.white))
-                        .withValues(
-                          alpha: math.max(widget.frost, widget.tintAlpha)
-                              .clamp(0.18, 0.92),
-                        ),
-                  ),
-                  child: CustomPaint(
-                    foregroundPainter: SpecularGlassBorderPainter(
-                      borderRadius: radius,
-                      topColor: c.glassBorderTop,
-                      midColor: c.borderSubtle,
-                      bottomColor: c.glassBorderBottom,
-                      strokeWidth: 0.9,
-                    ),
-                    child: paddedChild,
-                  ),
+    final glassBody = ClipRRect(
+      borderRadius: radius,
+      child: BackdropFilter(
+        filter: filter,
+        child: useShader
+            ? paddedChild
+            : DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: radius,
+                  color: (widget.tintColor ??
+                          (c.isDark ? const Color(0xFF1C1C1E) : Colors.white))
+                      .withValues(
+                        alpha: math.max(widget.frost, widget.tintAlpha)
+                            .clamp(0.18, 0.92),
+                      ),
                 ),
-        ),
+                child: CustomPaint(
+                  foregroundPainter: SpecularGlassBorderPainter(
+                    borderRadius: radius,
+                    topColor: c.glassBorderTop,
+                    midColor: c.borderSubtle,
+                    bottomColor: c.glassBorderBottom,
+                    strokeWidth: 0.9,
+                  ),
+                  child: paddedChild,
+                ),
+              ),
       ),
     );
+
+    if (shadows == null || shadows.isEmpty) {
+      return SizedBox(key: _key, child: glassBody);
+    }
+
+    // Paint shadows strictly outside the glass silhouette so BackdropFilter
+    // never samples its own black drop shadow through the translucent face.
+    return CustomPaint(
+      key: _key,
+      painter: _OuterGlassShadowPainter(
+        borderRadius: radius,
+        shadows: shadows,
+      ),
+      child: glassBody,
+    );
+  }
+}
+
+class _OuterGlassShadowPainter extends CustomPainter {
+  const _OuterGlassShadowPainter({
+    required this.borderRadius,
+    required this.shadows,
+  });
+
+  final BorderRadius borderRadius;
+  final List<BoxShadow> shadows;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bounds = Offset.zero & size;
+    final rrect = borderRadius.toRRect(bounds);
+
+    double pad = 24.0;
+    for (final s in shadows) {
+      final reach =
+          s.blurRadius * 2.5 + s.spreadRadius.abs() + s.offset.distance + 8.0;
+      if (reach > pad) pad = reach;
+    }
+
+    final clipPath = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(bounds.inflate(pad))
+      ..addRRect(rrect);
+
+    canvas.save();
+    canvas.clipPath(clipPath);
+    for (final s in shadows) {
+      final shadowRRect = rrect.shift(s.offset).inflate(s.spreadRadius);
+      canvas.drawRRect(shadowRRect, s.toPaint());
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _OuterGlassShadowPainter oldDelegate) {
+    return oldDelegate.borderRadius != borderRadius ||
+        oldDelegate.shadows != shadows;
   }
 }

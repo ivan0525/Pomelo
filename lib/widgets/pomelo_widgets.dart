@@ -169,19 +169,19 @@ class PomeloGlassSurface extends StatelessWidget {
     super.key,
     required this.child,
     this.borderRadius = const BorderRadius.all(Radius.circular(28)),
-    this.blurSigma = 7,
+    this.blurSigma = 9,
     this.tintColor,
     this.tintAlpha,
     this.refractAmp = 16.0,
-    this.bevelWidth = 24.0,
+    this.bevelWidth = 16.0,
     this.chromatic = 0.14,
-    this.saturation = 1.48,
-    this.magnify = 0.02,
-    this.rimIntensity = 0.58,
-    this.topReflection = 0.24,
-    this.innerShading = 0.09,
-    this.causticStrength = 0.08,
-    this.bezelShine = 0.72,
+    this.saturation = 1.58,
+    this.magnify = 0.025,
+    this.rimIntensity = 0.70,
+    this.topReflection = 0.10,
+    this.innerShading = 0.045,
+    this.causticStrength = 0.10,
+    this.bezelShine = 0.82,
     this.padding,
     this.shadows,
     this.borderWidth = 1.0,
@@ -213,7 +213,7 @@ class PomeloGlassSurface extends StatelessWidget {
     final c = context.pomelo;
     final resolvedTint =
         tintColor ?? (c.isDark ? const Color(0xFF1C1C1E) : Colors.white);
-    final resolvedAlpha = tintAlpha ?? (c.isDark ? 0.26 : 0.18);
+    final resolvedAlpha = tintAlpha ?? (c.isDark ? 0.24 : 0.28);
     final cornerRadius = borderRadius.topLeft.x;
 
     return LiquidGlassLens(
@@ -285,14 +285,19 @@ class PomeloGlassSheet extends StatelessWidget {
 
     final wrapped = PomeloGlassSurface(
       borderRadius: radius,
-      blurSigma: 18,
-      tintColor: c.isDark ? const Color(0xFF1C1C1E) : const Color(0xFFF2F2F7),
-      tintAlpha: c.isDark ? 0.56 : 0.62,
-      refractAmp: 14,
-      bevelWidth: 20,
+      blurSigma: 20,
+      tintColor: c.isDark ? const Color(0xFF1C1C1E) : const Color(0xFFF6F7FB),
+      tintAlpha: c.isDark ? 0.50 : 0.64,
+      refractAmp: 12,
+      bevelWidth: 16,
       chromatic: 0.08,
-      saturation: 1.45,
+      saturation: 1.48,
       magnify: 0.015,
+      topReflection: 0.06,
+      innerShading: 0.03,
+      rimIntensity: 0.56,
+      causticStrength: 0.06,
+      bezelShine: 0.70,
       padding: resolvedPadding,
       borderWidth: 1.0,
       topBorderOnly: true,
@@ -335,14 +340,19 @@ class PomeloGlassDialog extends StatelessWidget {
       insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
       child: PomeloGlassSurface(
         borderRadius: BorderRadius.circular(24),
-        blurSigma: 18,
+        blurSigma: 20,
         tintColor: c.isDark ? const Color(0xFF1C1C1E) : Colors.white,
-        tintAlpha: c.isDark ? 0.52 : 0.56,
-        refractAmp: 16,
-        bevelWidth: 20,
+        tintAlpha: c.isDark ? 0.54 : 0.68,
+        refractAmp: 14,
+        bevelWidth: 16,
         chromatic: 0.10,
         saturation: 1.50,
         magnify: 0.02,
+        topReflection: 0.06,
+        innerShading: 0.03,
+        rimIntensity: 0.60,
+        causticStrength: 0.06,
+        bezelShine: 0.74,
         padding: const EdgeInsets.fromLTRB(22, 20, 22, 14),
         shadows: [
           BoxShadow(
@@ -467,17 +477,20 @@ class _PomeloLiquidModeControlState extends State<PomeloLiquidModeControl>
   void _onTick(Duration elapsed) {
     final dt = _lastElapsed == Duration.zero
         ? 1 / 60
-        : ((elapsed - _lastElapsed).inMicroseconds / 1e6).clamp(0.001, 0.05);
+        : ((elapsed - _lastElapsed).inMicroseconds / 1e6).clamp(0.001, 0.032);
     _lastElapsed = elapsed;
 
     final targetIdx = _modes.indexOf(_displayedMode).toDouble();
     final targetPos = _dragPos ?? targetIdx;
-    final travelling = _dragPos == null && (_posSpring.x - targetPos).abs() > 0.04;
+    final posDelta = targetPos - _posSpring.x;
+    final travelling = _dragPos == null &&
+        posDelta.abs() > 0.12 &&
+        (posDelta.sign == _posSpring.v.sign || _posSpring.v.abs() < 0.05);
 
     final a = _dragPos != null
         ? _posSpring.step(targetPos, 40.0, 0.999, dt)
-        : _posSpring.step(targetPos, 14.0, 0.75, dt);
-    final b = _pressSpring.step(_pressed || travelling ? 1.0 : 0.0, 16.0, 0.60, dt);
+        : _posSpring.step(targetPos, 15.0, 0.84, dt);
+    final b = _pressSpring.step(_pressed || travelling ? 1.0 : 0.0, 18.0, 0.84, dt);
 
     _refreshTrackOrigin();
     if (mounted) setState(() {});
@@ -523,7 +536,7 @@ class _PomeloLiquidModeControlState extends State<PomeloLiquidModeControl>
           final innerWidth = (width - _trackPadding * 2).clamp(0.0, width);
           final segmentWidth = innerWidth / count;
           final restH = height - _trackPadding * 2;
-          final p = _pressSpring.x.clamp(-0.10, 1.15);
+          final p = _pressSpring.x.clamp(0.0, 1.05);
           final pc = p.clamp(0.0, 1.0);
           final frost = 1.0 - pc;
           final clear = 1.0 - frost;
@@ -543,10 +556,10 @@ class _PomeloLiquidModeControlState extends State<PomeloLiquidModeControl>
 
           final restPillBg = widget.isConnected
               ? Color.alphaBlend(
-                  c.accentMint.withValues(alpha: c.isDark ? 0.24 : 0.14),
-                  c.glassFillStrong,
+                  c.accentMint.withValues(alpha: c.isDark ? 0.24 : 0.16),
+                  c.isDark ? c.glassFillStrong : const Color(0xDEFFFFFF),
                 )
-              : c.glassFillStrong;
+              : (c.isDark ? c.glassFillStrong : const Color(0xDEFFFFFF));
 
           final overrideRect = _cachedTrackOrigin != null
               ? Rect.fromLTWH(
@@ -563,11 +576,11 @@ class _PomeloLiquidModeControlState extends State<PomeloLiquidModeControl>
             restRefraction: 5,
             bevelWidth: 56,
             dispersion: 0.14,
-            rimIntensity: 0.58,
-            topReflection: 0.28,
-            innerShading: 0.10,
-            causticStrength: 0.08,
-            bezelShine: 0.78,
+            rimIntensity: 0.68,
+            topReflection: 0.12,
+            innerShading: 0.045,
+            causticStrength: 0.10,
+            bezelShine: 0.85,
           ).scaled(k);
 
           return GestureDetector(
@@ -751,7 +764,7 @@ class _PomeloLiquidModeControlState extends State<PomeloLiquidModeControl>
                           BoxShadow(
                             color: Colors.black.withValues(
                               alpha: optics.shadowOpacity * clear *
-                                  (c.isDark ? 3.2 : 1.3),
+                                  (c.isDark ? 1.6 : 1.2),
                             ),
                             blurRadius: math.max(optics.shadowSoftness, 6.0),
                             offset: Offset(0, optics.shadowOffset * 0.45),
@@ -934,8 +947,8 @@ class _PomeloSwitchState extends State<PomeloSwitch>
   static const double _designPad = (_designTrackH - _designKnobH) / 2.0;
   static const double _designTravel = _designTrackW - _designKnobW - _designPad * 2.0;
   static const double _lensScale = 1.55;
-  static const double _refraction = 26.0;
-  static const double _knobBounce = 0.30;
+  static const double _refraction = 22.0;
+  static const double _knobBounce = 0.18;
   static const double _flickSpeed = 0.11; // px/ms
   static const int _flickWindowMs = 80;
   static const double _targetHeight = 28.0;
@@ -998,16 +1011,19 @@ class _PomeloSwitchState extends State<PomeloSwitch>
   void _onTick(Duration elapsed) {
     final dt = _lastElapsed == Duration.zero
         ? 1 / 60
-        : ((elapsed - _lastElapsed).inMicroseconds / 1e6).clamp(0.001, 0.05);
+        : ((elapsed - _lastElapsed).inMicroseconds / 1e6).clamp(0.001, 0.032);
     _lastElapsed = elapsed;
 
     final target = _dragPos ?? (widget.value ? 1.0 : 0.0);
-    final travelling = _dragPos == null && (_posSpring.x - target).abs() > 0.08;
+    final delta = target - _posSpring.x;
+    final travelling = _dragPos == null &&
+        delta.abs() > 0.14 &&
+        (delta.sign == _posSpring.v.sign || _posSpring.v.abs() < 0.05);
 
     final a = _dragPos != null
         ? _posSpring.step(target, 40.0, 1.0, dt)
-        : _posSpring.step(target, 15.0, 1.0 - _knobBounce, dt);
-    final b = _pressSpring.step(_pressed || travelling ? 1.0 : 0.0, 16.0, 0.60, dt);
+        : _posSpring.step(target, 16.0, 1.0 - _knobBounce, dt);
+    final b = _pressSpring.step(_pressed || travelling ? 1.0 : 0.0, 18.0, 0.86, dt);
 
     _refreshTrackOrigin();
     if (mounted) setState(() {});
@@ -1037,7 +1053,7 @@ class _PomeloSwitchState extends State<PomeloSwitch>
   @override
   Widget build(BuildContext context) {
     final c = context.pomelo;
-    final p = _pressSpring.x.clamp(-0.12, 1.15);
+    final p = _pressSpring.x.clamp(0.0, 1.04);
     final pc = p.clamp(0.0, 1.0);
     final pos = _posSpring.x;
     final posClamped = pos.clamp(0.0, 1.0);
@@ -1146,11 +1162,12 @@ class _PomeloSwitchState extends State<PomeloSwitch>
         _trail.clear();
         _wakeTicker();
       },
-      child: SizedBox(
-        key: _trackKey,
-        width: _trackW,
-        height: _trackH,
-        child: Stack(
+      child: RepaintBoundary(
+        child: SizedBox(
+          key: _trackKey,
+          width: _trackW,
+          height: _trackH,
+          child: Stack(
           clipBehavior: Clip.none,
           children: [
             // Flat iOS recessed pill track
@@ -1204,7 +1221,7 @@ class _PomeloSwitchState extends State<PomeloSwitch>
                     saturation: 1.38,
                     frost: frost * 0.40,
                     tintColor: Colors.white,
-                    tintAlpha: 0.0,
+                    tintAlpha: c.isDark ? 0.10 : 0.04,
                     rimIntensity: optics.rimIntensity * clear,
                     topReflection: optics.topReflection * clear,
                     innerShading: optics.innerShading * clear,
@@ -1216,7 +1233,7 @@ class _PomeloSwitchState extends State<PomeloSwitch>
                           alpha: optics.shadowOpacity *
                               (0.55 + 0.45 * pc) *
                               clear *
-                              (c.isDark ? 2.8 : 1.15),
+                              (c.isDark ? 1.45 : 1.0),
                         ),
                         blurRadius: math.max(
                           optics.shadowSoftness * (0.6 + 0.4 * pc) * _unit,
@@ -1232,7 +1249,8 @@ class _PomeloSwitchState extends State<PomeloSwitch>
                   ),
                 ),
               ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1536,13 +1554,18 @@ class PomeloToast {
                 color: Colors.transparent,
                 child: PomeloGlassSurface(
                   borderRadius: BorderRadius.circular(999),
-                  blurSigma: 12,
+                  blurSigma: 14,
                   tintColor: c.isDark ? const Color(0xFF1C1C1E) : Colors.white,
-                  tintAlpha: c.isDark ? 0.42 : 0.44,
-                  refractAmp: 14,
-                  bevelWidth: 16,
+                  tintAlpha: c.isDark ? 0.42 : 0.54,
+                  refractAmp: 12,
+                  bevelWidth: 12,
                   chromatic: 0.12,
                   saturation: 1.55,
+                  topReflection: 0.06,
+                  innerShading: 0.03,
+                  rimIntensity: 0.62,
+                  causticStrength: 0.08,
+                  bezelShine: 0.78,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 15,
                     vertical: 9,
@@ -1631,7 +1654,7 @@ String formatDuration(Duration duration) {
 Future<void> showGithubUpdateDialog(
   BuildContext context, {
   required String title,
-  required String releaseNotes,
+  required String message,
   required String laterLabel,
   required String downloadLabel,
   required Future<void> Function() onDownload,
@@ -1642,10 +1665,7 @@ Future<void> showGithubUpdateDialog(
     barrierColor: const Color(0x4D000000),
     builder: (ctx) => PomeloGlassDialog(
       title: Text(title),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 280),
-        child: SingleChildScrollView(child: Text(releaseNotes)),
-      ),
+      content: Text(message),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(false),

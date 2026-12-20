@@ -32,6 +32,20 @@ class WindowsReleaseAsset {
   final String? sha256;
 }
 
+class AndroidReleaseAsset {
+  const AndroidReleaseAsset({
+    required this.name,
+    required this.url,
+    this.size,
+    this.sha256,
+  });
+
+  final String name;
+  final String url;
+  final int? size;
+  final String? sha256;
+}
+
 class GithubReleaseUpdateResult {
   const GithubReleaseUpdateResult({
     required this.status,
@@ -138,23 +152,55 @@ class AppUpdateService {
     return null;
   }
 
-  /// Picks the matching `.apk` download URL for [preferredAbi] from GitHub release assets,
+  /// Picks the matching `.apk` release asset for [preferredAbi] from GitHub release assets,
   /// falling back to the first `.apk` asset if no ABI-specific match exists.
-  static String? pickApkAssetUrl(List<dynamic> assets, {String? preferredAbi}) {
-    String? fallbackApk;
+  static AndroidReleaseAsset? pickApkAsset(
+    List<dynamic> assets, {
+    String? preferredAbi,
+  }) {
+    AndroidReleaseAsset? fallbackApk;
     final normalizedAbi = preferredAbi?.trim().toLowerCase() ?? '';
 
     for (final raw in assets) {
       if (raw is! Map) continue;
-      final name = (raw['name']?.toString() ?? '').toLowerCase();
-      final url = raw['browser_download_url']?.toString() ?? '';
-      if (!name.endsWith('.apk') || url.isEmpty) continue;
-      fallbackApk ??= url;
+      final originalName = (raw['name']?.toString() ?? '').trim();
+      final name = originalName.toLowerCase();
+      final url = (raw['browser_download_url']?.toString() ?? '').trim();
+      if (originalName.isEmpty || !name.endsWith('.apk') || url.isEmpty) {
+        continue;
+      }
+      final asset = AndroidReleaseAsset(
+        name: originalName,
+        url: url,
+        size: (raw['size'] as num?)?.toInt(),
+        sha256: _normalizeSha256(raw['digest']?.toString()),
+      );
+      fallbackApk ??= asset;
       if (normalizedAbi.isNotEmpty && name.contains(normalizedAbi)) {
-        return url;
+        return asset;
       }
     }
     return fallbackApk;
+  }
+
+  /// Picks the matching `.apk` download URL for [preferredAbi] from GitHub release assets,
+  /// falling back to the first `.apk` asset if no ABI-specific match exists.
+  static String? pickApkAssetUrl(List<dynamic> assets, {String? preferredAbi}) {
+    return pickApkAsset(assets, preferredAbi: preferredAbi)?.url;
+  }
+
+  /// Picks the SHA-256 checksum asset URL for Android releases (`SHA256SUMS.txt`).
+  static String? pickAndroidChecksumAssetUrl(List<dynamic> assets) {
+    for (final raw in assets) {
+      if (raw is! Map) continue;
+      final name = (raw['name']?.toString() ?? '').trim().toLowerCase();
+      final url = (raw['browser_download_url']?.toString() ?? '').trim();
+      if (url.isEmpty) continue;
+      if (name == 'sha256sums.txt') {
+        return url;
+      }
+    }
+    return null;
   }
 
   /// Picks the best Windows installer (`.exe`) or portable archive (`.zip`) asset
@@ -284,6 +330,14 @@ class AppUpdateService {
     return candidate.trim().toLowerCase().endsWith('.exe');
   }
 
+  /// Returns whether [result] points to a downloadable Android `.apk` package.
+  static bool isAndroidApkUpdate(GithubReleaseUpdateResult result) {
+    final url = result.downloadUrl;
+    if (url == null || url.isEmpty) return false;
+    final candidate = result.assetName ?? Uri.tryParse(url)?.path ?? url;
+    return candidate.trim().toLowerCase().endsWith('.apk');
+  }
+
   Future<GithubReleaseUpdateResult> checkGithubRelease({
     required String currentVersion,
     String? preferredAbi,
@@ -310,7 +364,9 @@ class AppUpdateService {
         String releaseUrl,
         String body,
         String downloadUrl,
-        WindowsReleaseAsset? winAsset,
+        String? assetName,
+        int? assetSize,
+        String? expectedSha256,
         String? checksumUrl,
       })?
       best;
@@ -326,19 +382,29 @@ class AppUpdateService {
             ? entry['assets'] as List
             : const [];
 
-        final WindowsReleaseAsset? winAsset;
         final String? downloadUrl;
+        final String? assetName;
+        final int? assetSize;
+        final String? expectedSha256;
         final String? checksumUrl;
         if (isWindowsTarget) {
-          winAsset = pickWindowsAsset(assets, preferredAbi: preferredAbi);
+          final winAsset = pickWindowsAsset(assets, preferredAbi: preferredAbi);
           downloadUrl = winAsset?.url;
+          assetName = winAsset?.name;
+          assetSize = winAsset?.size;
+          expectedSha256 = winAsset?.sha256;
           checksumUrl = winAsset != null
               ? pickWindowsChecksumAssetUrl(assets)
               : null;
         } else {
-          winAsset = null;
-          downloadUrl = pickApkAssetUrl(assets, preferredAbi: preferredAbi);
-          checksumUrl = null;
+          final apkAsset = pickApkAsset(assets, preferredAbi: preferredAbi);
+          downloadUrl = apkAsset?.url;
+          assetName = apkAsset?.name;
+          assetSize = apkAsset?.size;
+          expectedSha256 = apkAsset?.sha256;
+          checksumUrl = apkAsset != null
+              ? pickAndroidChecksumAssetUrl(assets)
+              : null;
         }
         if (downloadUrl == null || downloadUrl.isEmpty) continue;
 
@@ -357,7 +423,9 @@ class AppUpdateService {
           releaseUrl: releaseUrl,
           body: body,
           downloadUrl: downloadUrl,
-          winAsset: winAsset,
+          assetName: assetName,
+          assetSize: assetSize,
+          expectedSha256: expectedSha256,
           checksumUrl: checksumUrl,
         );
       }
@@ -375,10 +443,10 @@ class AppUpdateService {
           releaseNotes: best.body,
           releaseUrl: best.releaseUrl,
           downloadUrl: best.downloadUrl,
-          assetName: best.winAsset?.name,
-          assetSize: best.winAsset?.size,
+          assetName: best.assetName,
+          assetSize: best.assetSize,
           checksumUrl: best.checksumUrl,
-          expectedSha256: best.winAsset?.sha256,
+          expectedSha256: best.expectedSha256,
         );
       }
 
@@ -416,6 +484,57 @@ class AppUpdateService {
     void Function(int received, int total)? onProgress,
     void Function()? onVerifying,
     CancelToken? cancelToken,
+  }) => _downloadAndVerifyAsset(
+    downloadUrl: downloadUrl,
+    assetName: assetName,
+    requiredExtension: '.exe',
+    cleanupExtensions: const ['.part', '.exe'],
+    checksumUrl: checksumUrl,
+    expectedSha256: expectedSha256,
+    destinationDir: destinationDir,
+    requireChecksum: requireChecksum,
+    onProgress: onProgress,
+    onVerifying: onVerifying,
+    cancelToken: cancelToken,
+  );
+
+  /// Downloads and verifies an Android `.apk` release inside `cacheDir/pomelo-updates/`.
+  Future<File> downloadAndroidApk({
+    required String downloadUrl,
+    required String assetName,
+    String? checksumUrl,
+    String? expectedSha256,
+    Directory? destinationDir,
+    bool requireChecksum = true,
+    void Function(int received, int total)? onProgress,
+    void Function()? onVerifying,
+    CancelToken? cancelToken,
+  }) => _downloadAndVerifyAsset(
+    downloadUrl: downloadUrl,
+    assetName: assetName,
+    requiredExtension: '.apk',
+    cleanupExtensions: const ['.part', '.apk'],
+    checksumUrl: checksumUrl,
+    expectedSha256: expectedSha256,
+    destinationDir: destinationDir,
+    requireChecksum: requireChecksum,
+    onProgress: onProgress,
+    onVerifying: onVerifying,
+    cancelToken: cancelToken,
+  );
+
+  Future<File> _downloadAndVerifyAsset({
+    required String downloadUrl,
+    required String assetName,
+    required String requiredExtension,
+    required List<String> cleanupExtensions,
+    String? checksumUrl,
+    String? expectedSha256,
+    Directory? destinationDir,
+    bool requireChecksum = true,
+    void Function(int received, int total)? onProgress,
+    void Function()? onVerifying,
+    CancelToken? cancelToken,
   }) async {
     final downloadUri = Uri.tryParse(downloadUrl);
     if (downloadUri == null || !downloadUri.isScheme('https')) {
@@ -430,11 +549,11 @@ class AppUpdateService {
     if (safeName.isEmpty ||
         safeName == '.' ||
         safeName == '..' ||
-        !safeName.toLowerCase().endsWith('.exe')) {
+        !safeName.toLowerCase().endsWith(requiredExtension)) {
       throw ArgumentError.value(
         assetName,
         'assetName',
-        'Installer asset name must be a valid .exe filename.',
+        'Installer asset name must be a valid $requiredExtension filename.',
       );
     }
 
@@ -449,7 +568,7 @@ class AppUpdateService {
       await for (final entity in dir.list()) {
         if (entity is! File) continue;
         final lower = p.basename(entity.path).toLowerCase();
-        if (lower.endsWith('.part') || lower.endsWith('.exe')) {
+        if (cleanupExtensions.any(lower.endsWith)) {
           try {
             await entity.delete();
           } catch (_) {}

@@ -10,6 +10,7 @@ import '../core/services/app_update_service.dart';
 import '../l10n/app_strings.dart';
 import '../state/pomelo_providers.dart';
 import '../theme/pomelo_theme.dart';
+import '../widgets/android_ota_dialog.dart';
 import '../widgets/pomelo_widgets.dart';
 import '../widgets/windows_ota_dialog.dart';
 
@@ -2249,19 +2250,25 @@ class _AboutSheetState extends ConsumerState<_AboutSheet> {
             );
             return;
           }
+        } else if (Platform.isAndroid &&
+            AppUpdateService.isAndroidApkUpdate(res)) {
+          await showAndroidOtaUpdateDialog(
+            context,
+            ref,
+            release: res,
+            strings: s,
+          );
+          return;
         }
         final targetUrl = res.downloadUrl ?? res.releaseUrl ?? '';
         if (targetUrl.isEmpty) {
           PomeloToast.show(context, s.checkUpdateFailed);
           return;
         }
-        final notes = (res.releaseNotes ?? '').trim().isNotEmpty
-            ? res.releaseNotes!.trim()
-            : s.releaseNotesEmpty;
         await showGithubUpdateDialog(
           context,
           title: s.newVersionFoundTitle(res.latestVersion ?? ''),
-          releaseNotes: notes,
+          message: s.updateAvailablePromptBody,
           laterLabel: s.laterBtn,
           downloadLabel: s.downloadUpdateBtn,
           onDownload: () => bridge.openExternalUrl(targetUrl),

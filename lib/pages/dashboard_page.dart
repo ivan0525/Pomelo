@@ -96,39 +96,45 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
         Center(
           child: Column(
             children: [
-              SizedBox(
-                width: 196,
-                height: 196,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    if (runtime.isConnected)
-                      AnimatedBuilder(
-                        animation: _pulseController,
-                        builder: (context, _) {
-                          final t = _pulseController.value;
-                          final scale = 0.92 + t * 0.20;
-                          final opacity = (1.0 - t) * 0.55;
-                          return Transform.scale(
-                            scale: scale,
-                            child: Container(
-                              width: 178,
-                              height: 178,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: c.accentMint.withValues(alpha: opacity),
-                                  width: 2,
+              RepaintBoundary(
+                child: SizedBox(
+                  width: 196,
+                  height: 196,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      if (runtime.isConnected)
+                        RepaintBoundary(
+                          child: AnimatedBuilder(
+                            animation: _pulseController,
+                            builder: (context, _) {
+                              final t = _pulseController.value;
+                              final scale = 0.92 + t * 0.20;
+                              final opacity = (1.0 - t) * 0.55;
+                              return Transform.scale(
+                                scale: scale,
+                                child: Container(
+                                  width: 178,
+                                  height: 178,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: c.accentMint.withValues(
+                                        alpha: opacity,
+                                      ),
+                                      width: 2,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 340),
-                      width: 184,
-                      height: 184,
+                              );
+                            },
+                          ),
+                        ),
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 300),
+                        curve: Curves.easeOutCubic,
+                        width: 184,
+                        height: 184,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         gradient: LinearGradient(
@@ -150,10 +156,10 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
                                       ]
                                     : [
                                         Colors.white.withValues(
-                                          alpha: c.isDark ? 0.12 : 0.50,
+                                          alpha: c.isDark ? 0.14 : 0.62,
                                         ),
-                                        c.accentPrimary.withValues(
-                                          alpha: c.isDark ? 0.07 : 0.08,
+                                        Colors.white.withValues(
+                                          alpha: c.isDark ? 0.04 : 0.16,
                                         ),
                                       ]),
                         ),
@@ -172,14 +178,16 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
                         alignment: Alignment.center,
                         children: [
                           if (runtime.isConnecting)
-                            SizedBox(
-                              width: 176,
-                              height: 176,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.2,
-                                color: c.accentPrimary,
-                                backgroundColor: c.accentPrimary.withValues(
-                                  alpha: 0.12,
+                            RepaintBoundary(
+                              child: SizedBox(
+                                width: 176,
+                                height: 176,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.2,
+                                  color: c.accentPrimary,
+                                  backgroundColor: c.accentPrimary.withValues(
+                                    alpha: 0.12,
+                                  ),
                                 ),
                               ),
                             ),
@@ -193,12 +201,12 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
                             child: LiquidGlassLens(
                               enabled: !runtime.isConnected,
                               borderRadius: 74,
-                              blurSigma: 4,
-                              refractAmp: 18,
-                              bevelWidth: 28,
-                              dispersion: 0.14,
-                              magnify: 0.04,
-                              saturation: 1.45,
+                              blurSigma: 6,
+                              refractAmp: 16,
+                              bevelWidth: 22,
+                              dispersion: 0.15,
+                              magnify: 0.035,
+                              saturation: 1.55,
                               frost: 0.0,
                               tintColor: runtime.isConnecting
                                   ? c.accentPrimary
@@ -207,12 +215,12 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
                                         : Colors.white),
                               tintAlpha: runtime.isConnecting
                                   ? 0.16
-                                  : (c.isDark ? 0.20 : 0.12),
-                              rimIntensity: 0.58,
-                              topReflection: 0.26,
-                              innerShading: 0.10,
-                              causticStrength: 0.09,
-                              bezelShine: 0.78,
+                                  : (c.isDark ? 0.18 : 0.24),
+                              rimIntensity: 0.72,
+                              topReflection: 0.10,
+                              innerShading: 0.045,
+                              causticStrength: 0.11,
+                              bezelShine: 0.88,
                               shadows: [
                                 BoxShadow(
                                   color: runtime.isConnected
@@ -224,18 +232,18 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
                                                 alpha: 0.26,
                                               )
                                             : Colors.black.withValues(
-                                                alpha: c.isDark ? 0.40 : 0.10,
+                                                alpha: c.isDark ? 0.28 : 0.10,
                                               )),
-                                  blurRadius: runtime.isConnected ? 30 : 22,
+                                  blurRadius: runtime.isConnected ? 28 : 22,
                                   offset: Offset(
                                     0,
-                                    runtime.isConnected ? 12 : 8,
+                                    runtime.isConnected ? 10 : 8,
                                   ),
                                 ),
                               ],
                               child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 300),
-                                curve: Curves.easeOutBack,
+                                duration: const Duration(milliseconds: 280),
+                                curve: Curves.easeOutCubic,
                                 width: 148,
                                 height: 148,
                                 decoration: BoxDecoration(
@@ -375,6 +383,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage>
                       ),
                     ),
                   ],
+                ),
                 ),
               ),
               if (runtime.isConnected && settings.adBlock.enabled)

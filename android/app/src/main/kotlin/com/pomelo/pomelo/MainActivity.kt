@@ -14,6 +14,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.provider.OpenableColumns
 import android.provider.Settings
+import androidx.core.content.FileProvider
 import com.google.android.play.core.appupdate.AppUpdateManager
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.appupdate.AppUpdateOptions
@@ -26,6 +27,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 class MainActivity : FlutterActivity() {
     companion object {
@@ -409,6 +411,68 @@ class MainActivity : FlutterActivity() {
             }
             "getDeviceAbi" -> {
                 result.success(Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a")
+            }
+            "canRequestPackageInstalls" -> {
+                val allowed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    packageManager.canRequestPackageInstalls()
+                } else {
+                    true
+                }
+                result.success(allowed)
+            }
+            "installApk" -> {
+                val rawPath = call.argument<String>("path")?.trim().orEmpty()
+                if (rawPath.isEmpty()) {
+                    result.success("error")
+                    return
+                }
+                try {
+                    val allowedDir = File(cacheDir, "pomelo-updates").canonicalFile
+                    val apkFile = File(rawPath).canonicalFile
+                    val allowedPrefix = allowedDir.path + File.separator
+                    if (!apkFile.isFile ||
+                        !apkFile.path.startsWith(allowedPrefix) ||
+                        !apkFile.name.endsWith(".apk", ignoreCase = true)
+                    ) {
+                        result.success("error")
+                        return
+                    }
+
+                    @Suppress("DEPRECATION")
+                    val archiveInfo = packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)
+                    if (archiveInfo != null && archiveInfo.packageName != packageName) {
+                        result.success("error")
+                        return
+                    }
+
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                        !packageManager.canRequestPackageInstalls()
+                    ) {
+                        val settingsIntent = Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:$packageName")
+                        ).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        runCatching { startActivity(settingsIntent) }
+                        result.success("permission_required")
+                        return
+                    }
+
+                    val apkUri = FileProvider.getUriForFile(
+                        this,
+                        "$packageName.fileprovider",
+                        apkFile
+                    )
+                    val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(apkUri, "application/vnd.android.package-archive")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(installIntent)
+                    result.success("launched")
+                } catch (_: Throwable) {
+                    result.success("error")
+                }
             }
             "openExternalUrl" -> {
                 val url = call.argument<String>("url")?.trim().orEmpty()

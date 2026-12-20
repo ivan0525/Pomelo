@@ -10,6 +10,7 @@ import '../desktop/views/desktop_profiles_view.dart';
 import '../l10n/app_strings.dart';
 import '../state/pomelo_providers.dart';
 import '../theme/pomelo_theme.dart';
+import '../widgets/android_ota_dialog.dart';
 import '../widgets/pomelo_widgets.dart';
 import '../widgets/windows_ota_dialog.dart';
 import 'dashboard_page.dart';
@@ -105,14 +106,19 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
             release: res,
             strings: s,
           );
+        } else if (Platform.isAndroid &&
+            AppUpdateService.isAndroidApkUpdate(res)) {
+          await showAndroidOtaUpdateDialog(
+            context,
+            ref,
+            release: res,
+            strings: s,
+          );
         } else {
-          final notes = (res.releaseNotes ?? '').trim().isNotEmpty
-              ? res.releaseNotes!.trim()
-              : s.releaseNotesEmpty;
           await showGithubUpdateDialog(
             context,
             title: s.newVersionFoundTitle(res.latestVersion ?? ''),
-            releaseNotes: notes,
+            message: s.updateAvailablePromptBody,
             laterLabel: s.laterBtn,
             downloadLabel: s.downloadUpdateBtn,
             onDownload: () => _vpnBridge.openExternalUrl(targetUrl),
@@ -335,7 +341,7 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
                         colors: [
                           c.bgPageBottom.withValues(alpha: 0.0),
                           c.bgPageBottom.withValues(
-                            alpha: c.isDark ? 0.34 : 0.18,
+                            alpha: c.isDark ? 0.26 : 0.08,
                           ),
                         ],
                       ),
@@ -351,16 +357,21 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
                 bottom: bottomInset + 14,
                 child: PomeloGlassSurface(
                   borderRadius: BorderRadius.circular(999),
-                  blurSigma: 7,
+                  blurSigma: 10,
                   tintColor: c.isDark
-                      ? const Color(0xFF1A1B20)
+                      ? const Color(0xFF1C1C22)
                       : Colors.white,
-                  tintAlpha: c.isDark ? 0.24 : 0.14,
-                  refractAmp: 22,
-                  bevelWidth: 22,
-                  chromatic: 0.14,
+                  tintAlpha: c.isDark ? 0.22 : 0.26,
+                  refractAmp: 18,
+                  bevelWidth: 14,
+                  chromatic: 0.16,
                   saturation: 1.65,
-                  magnify: 0.035,
+                  magnify: 0.03,
+                  rimIntensity: 0.72,
+                  topReflection: 0.10,
+                  innerShading: 0.045,
+                  causticStrength: 0.10,
+                  bezelShine: 0.86,
                   padding: const EdgeInsets.all(5),
                   shadows: [
                     BoxShadow(
@@ -401,20 +412,18 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
                                     end: Alignment.bottomCenter,
                                     colors: c.isDark
                                         ? [
-                                            Colors.white.withValues(alpha: 0.20),
-                                            Colors.white.withValues(alpha: 0.08),
+                                            Colors.white.withValues(alpha: 0.22),
+                                            Colors.white.withValues(alpha: 0.09),
                                           ]
                                         : [
-                                            Colors.white.withValues(alpha: 0.62),
-                                            c.accentPrimary.withValues(
-                                              alpha: 0.10,
-                                            ),
+                                            Colors.white.withValues(alpha: 0.76),
+                                            Colors.white.withValues(alpha: 0.44),
                                           ],
                                   ),
                                   border: Border.all(
                                     color: c.isDark
-                                        ? Colors.white.withValues(alpha: 0.24)
-                                        : Colors.white.withValues(alpha: 0.88),
+                                        ? Colors.white.withValues(alpha: 0.26)
+                                        : Colors.white.withValues(alpha: 0.94),
                                     width: 0.85,
                                   ),
                                   boxShadow: [

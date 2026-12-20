@@ -140,48 +140,53 @@ void main() {
   float ny = p.y / max(halfSize.y, 1.0);
   float nx = p.x / max(halfSize.x, 1.0);
 
-  // Subtle cool optical top reflection (gamma-correct dimming).
-  float top = (1.0 - smoothstep(-0.05, 0.75, ny)) * (1.0 - nx * 0.12) * u_optics.y * 0.6 * clear;
-  glass *= dim3(1.0 - vec3(1.0, 1.0, 0.72) * top);
+  // Subtle neutral top reflection & luminous upper meniscus sheen.
+  float topMask = (1.0 - smoothstep(-0.35, 0.35, ny)) * (1.0 - nx * 0.10) * clear;
+  float topCool = topMask * u_optics.y * 0.22;
+  glass *= dim3(1.0 - vec3(0.90, 0.90, 0.78) * topCool);
 
   // Optional clear-state tint (dock/sheets/dark surfaces) and resting frost pill blend.
-  glass = mix(glass, u_tint.rgb, clamp(u_tintAlpha * clear, 0.0, 0.75));
+  glass = mix(glass, u_tint.rgb, clamp(u_tintAlpha * clear, 0.0, 0.78));
   glass = mix(glass, u_tint.rgb, frost);
 
-  // 3-layer optical inner shading (gives clear glass unmistakable 3D thickness).
+  // Soft upper crystalline sheen in light mode so glass reads luminous and airy.
+  float sheen = (1.0 - smoothstep(-1.0, 0.05, ny)) * u_optics.y * (isDark > 0.5 ? 0.22 : 0.48) * clear;
+  glass += vec3(1.0) * sheen;
+
+  // 3-layer optical inner shading (delicate 3D thickness without muddying the face).
   float up = clamp(-dir.y, 0.0, 1.0);
   float right = clamp(dir.x, 0.0, 1.0);
   float left = clamp(-dir.x, 0.0, 1.0);
   float down = clamp(dir.y, 0.0, 1.0);
-  float inner = u_optics.z * clear * (isDark > 0.5 ? 0.75 : 1.0);
+  float inner = u_optics.z * clear * (isDark > 0.5 ? 0.65 : 0.85);
 
-  float innerBand = smoothstep(bevel * -0.19, bevel * -0.024, dist);
-  glass *= dim1(1.0 - innerBand * (up + left * 0.6 + right * 0.3 + down * 0.15) * inner * 2.2);
+  float innerBand = smoothstep(bevel * -0.18, bevel * -0.02, dist);
+  glass *= dim1(1.0 - innerBand * (up * 0.85 + left * 0.55 + right * 0.28 + down * 0.12) * inner * 1.15);
 
-  float deepBand = smoothstep(bevel * -0.73, bevel * -0.13, dist);
-  glass *= dim1(1.0 - deepBand * left * inner * 2.0);
+  float deepBand = smoothstep(bevel * -0.62, bevel * -0.12, dist);
+  glass *= dim1(1.0 - deepBand * left * inner * 0.85);
 
-  float hx = (dist + bevel * 0.45) / max(bevel * 0.26, 0.5);
+  float hx = (dist + bevel * 0.42) / max(bevel * 0.24, 0.5);
   float ring = exp(-(hx * hx));
-  glass *= dim1(1.0 - ring * (right * 0.9 + up * 0.5 + left * 0.4 + down * 0.3) * inner * 1.5);
+  glass *= dim1(1.0 - ring * (right * 0.7 + up * 0.45 + left * 0.35 + down * 0.25) * inner * 0.80);
 
-  // Studio rim light + Fresnel (focused thin edge, never a thick milky wash).
+  // Studio rim light + subtle Fresnel (focused crisp edge, never a milky wash).
   float fresnel = pow(max(clamp(1.0 - normal.z, 0.0, 1.0), 0.0001), 6.0);
-  float rimW = max(dpr * 1.1, scale);
-  float rimLine = 1.0 - smoothstep(0.0, rimW * 1.6, abs(dist + rimW * 1.8));
+  float rimW = max(dpr * 0.85, scale * 0.75);
+  float rimLine = 1.0 - smoothstep(0.0, rimW * 1.5, abs(dist + rimW * 1.4));
   float fallRatio = p.y / max(30.0 * scale, 1.0);
   float fall = exp(-(fallRatio * fallRatio));
-  float studio = right * right * fall * 0.9 + down * down * 0.2 + left * left * 0.55;
-  glass += vec3(1.0) * (rimLine * studio * u_optics.x + fresnel * right * 0.35 * step(0.001, u_optics.x)) * clear;
+  float studio = right * right * fall * 0.85 + down * down * 0.28 + left * left * 0.55 + up * up * 0.45;
+  glass += vec3(1.0) * (rimLine * studio * u_optics.x + fresnel * right * 0.06 * step(0.001, u_optics.x)) * clear;
 
   // Warm caustic bounce inside the bottom rim.
-  glass += vec3(1.0, 0.92, 0.86) * smoothstep(0.72, 0.98, depth) * down * u_optics.w * clear;
+  glass += vec3(1.0, 0.95, 0.90) * smoothstep(0.70, 0.98, depth) * down * u_optics.w * clear;
 
-  // Diagonal iOS 26 Glisse bezel shine (1.22dp line, fading over opposite corners).
+  // Diagonal iOS 26 Glisse bezel shine (1.1dp crisp line fading over opposite corners).
   float shineStrength = u_bezelMeta.x * clear;
   if (shineStrength > 0.005) {
     float toLight = abs(dir.x + dir.y);
-    float along = max(-dist, 0.0) / (1.22 * dpr * sqrt(max(1.0, toLight)));
+    float along = max(-dist, 0.0) / (1.10 * dpr * sqrt(max(1.0, toLight)));
     if (along < 1.0) {
       float s = shineStrength * pow(max(min(1.0, toLight), 0.0001), 1.5) * (1.0 - pow(max(along, 0.0001), 1.5));
       glass = mix(glass, vec3(1.0), s);

@@ -173,6 +173,32 @@ class VpnBridge {
     return _methodChannel.invokeMethod<String>('getDeviceAbi');
   }
 
+  /// Android only: whether the app is allowed to install unknown APKs (API 26+).
+  Future<bool> canRequestPackageInstalls() async {
+    try {
+      final allowed = await _methodChannel.invokeMethod<bool>(
+        'canRequestPackageInstalls',
+      );
+      return allowed == true;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  /// Android only: launches the system package installer for a verified APK inside
+  /// `cacheDir/pomelo-updates/`. Returns `'launched'`, `'permission_required'`, or `'error'`.
+  Future<String> installApk(String filePath) async {
+    try {
+      final status = await _methodChannel.invokeMethod<String>(
+        'installApk',
+        {'path': filePath},
+      );
+      return status ?? 'error';
+    } on MissingPluginException {
+      return 'error';
+    }
+  }
+
   /// Opens an HTTP/HTTPS URL in the external system browser.
   Future<bool> openExternalUrl(String url) async {
     final opened = await _methodChannel.invokeMethod<bool>(

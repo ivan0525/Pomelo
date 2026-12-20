@@ -195,14 +195,11 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     }
     final url = release.downloadUrl ?? release.releaseUrl ?? '';
     if (url.isEmpty) return;
-    final notes = (release.releaseNotes ?? '').trim().isNotEmpty
-        ? release.releaseNotes!.trim()
-        : s.releaseNotesEmpty;
     unawaited(
       showGithubUpdateDialog(
         context,
         title: s.newVersionFoundTitle(release.latestVersion ?? ''),
-        releaseNotes: notes,
+        message: s.updateAvailablePromptBody,
         laterLabel: s.laterBtn,
         downloadLabel: s.downloadUpdateBtn,
         onDownload: () => ref.read(vpnBridgeProvider).openExternalUrl(url),
