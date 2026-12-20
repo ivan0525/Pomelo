@@ -10,6 +10,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.1.9] - 2026-12-20
+
+### Added
+- **Android In-App GitHub OTA Updates**: Added `REQUEST_INSTALL_PACKAGES` permission, `FileProvider` (`cacheDir/pomelo-updates/`), native `canRequestPackageInstalls` / `installApk` bridge methods in `MainActivity.kt` & `VpnBridge`, `downloadAndroidApk` with SHA-256 verification against `SHA256SUMS.txt` / asset digest, and a Liquid Glass `AndroidOtaUpdateDialog` with progress bar, cancellation, install-permission guidance (auto-resuming on app return), reinstall action, and browser fallback.
+
+### Changed
+- **Hide Update Release Notes Inside App**: Removed changelog/release-notes text display from `AndroidOtaUpdateDialog` and `showGithubUpdateDialog` (`PomeloShell`, `SettingsPage`, and `DesktopShell`), keeping update prompts concise with version, package size, and action buttons.
+
+### Fixed
+- **Liquid Glass Brightness & Translucency on Android**: Replaced `Container(boxShadow: ...)` in `LiquidGlassLens` with `_OuterGlassShadowPainter` (`PathFillType.evenOdd` interior cutout) so `BackdropFilter` no longer samples its own dark drop shadow. Tightened `topCool` darkening, added a soft upper crystalline sheen, softened 3-layer inner shading and `fresnel` (`0.35 → 0.06`), reduced bottom dock bevel width (`22 → 14`), and lifted light-mode tint/rim clarity across the dock, hero button, sheets, dialogs, and toast pills.
+- **Dark-Mode Toggle & Hero Button Jitter**: Cached `FragmentShader` filters by uniform signature and deferred old shader disposal via post-frame retirement (`_retireShader`); preserved `AnimatedContainer` element state across `LiquidGlassLens.enabled` transitions; isolated hero pulse ring and spinner in `RepaintBoundary` and replaced `Curves.easeOutBack` on `BoxDecoration` with `Curves.easeOutCubic`; tightened spring damping and clamped press overshoot (`>= 0`) on `PomeloSwitch` and `PomeloLiquidModeControl`, reduced dark-mode shadow spikes, and added subtle dark-mode lens translucency.
+
+---
+
 ## [1.1.8] - 2026-12-19
 
 ### Added
