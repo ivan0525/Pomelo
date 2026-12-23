@@ -10,6 +10,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.1.11] - 2026-12-23
+
+### Changed
+- **Android Floating-Card UI & Layout Redesign**: Replaced the mobile Liquid Glass aesthetic with a minimalist floating-card palette (`#F8F9FC` light / `#0F1115` dark canvas, `#FFFFFF` / `#181B22` elevated cards, `#5B38F5` / `#7D61FF` violet accents, and `#12B886` / `#20C997` emerald active indicators) and rebuilt mobile controls in `pomelo_widgets.dart` (`PomeloCard`, `PomeloSheet`, `PomeloDialog`, `PomeloSegmentedControl`, localized `PomeloSwitch`, `PomeloPrimaryButton`, `PomeloPillButton`, `PomeloLeadingIcon`, and `PomeloInfoRow`). Kept Windows desktop and macOS native UI unchanged.
+- **Dashboard One-Screen Fit**: Refactored `DashboardPage` so the header, node selector pill, AdBlock pill, hero power button, dual compact speed sparklines, mode selector, and contextual primary button fit cleanly in one viewport without vertical scrolling on phone screens (`384x823 dp`).
+- **Proxies Model-Picker Layout**: Redesigned `ProxiesPage` with a reachable/total count header, persistent pill search bar (matches name, protocol, and region code), scrollable filter chip rail (profile switchers, lowest ping, hide timeout), current route spotlight card with 4-bar signal meter, and hairline-grouped cards per profile with region monogram badges. Aligned `_delayColor` amber threshold with `LatencyPill` (`> 120 ms`).
+- **Profiles & Settings Redesign**: Rebuilt `ProfilesPage` around an active profile hero card (quota bar, `Nodes`/`Expires`/`Updated` rows, and `Update`/`Edit`/`YAML` pill actions), compact secondary profile cards, and a pinned `Import Profile` button. Split `SettingsPage` into `Basic` and `Advanced` segmented tabs with icon-leading rows, summary cards, and exported `showConnectionsAndLogsSheet`.
+- **Android App Icon & Splash Palette**: Replaced the warm cream Android launcher icons (adaptive vector and all 5 legacy mipmap densities), splash logo, launch backgrounds, and home widget button color with a violet gradient (`#6F52FF` to `#4B2BE0`), white pomelo mark, and `#1CD49E` emerald leaf.
+
+### Removed
+- **Mobile Liquid Glass Shader & Dead Code**: Deleted `lib/widgets/liquid_glass.dart` and `shaders/liquid_glass.frag`, removed the `shaders:` block from `pubspec.yaml`, dropped `LiquidGlassShader.ensureLoaded()` from `lib/main.dart`, and removed `BackdropFilter` overlays from `qr_scanner_page.dart`.
+
+---
+
 ## [1.1.10] - 2026-12-23
 
 ### Changed
