@@ -11,8 +11,8 @@ import '../desktop/desktop_theme.dart';
 import '../theme/pomelo_theme.dart';
 import 'liquid_glass.dart';
 
-/// Ambient layered backdrop with subtle chromatic orbs so translucent Liquid
-/// Glass controls have rich luminance and color depth to refract.
+/// Quiet mobile canvas. Android uses a flat zinc surface rather than a
+/// decorative gradient so content hierarchy comes from spacing and borders.
 class PomeloAmbientCanvas extends StatelessWidget {
   const PomeloAmbientCanvas({
     super.key,
@@ -26,6 +26,9 @@ class PomeloAmbientCanvas extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.pomelo;
+    if (!Platform.isWindows) {
+      return ColoredBox(color: c.bgPage, child: child);
+    }
     final topGlow = isConnected
         ? c.accentMint.withValues(alpha: c.isDark ? 0.24 : 0.22)
         : c.accentPrimary.withValues(alpha: c.isDark ? 0.22 : 0.19);
@@ -211,6 +214,20 @@ class PomeloGlassSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.pomelo;
+    if (!Platform.isWindows) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: c.bgCard,
+          borderRadius: borderRadius,
+          border: Border.all(color: c.borderSubtle, width: borderWidth),
+          boxShadow: shadows ?? const <BoxShadow>[],
+        ),
+        child: ClipRRect(
+          borderRadius: borderRadius,
+          child: Padding(padding: padding ?? EdgeInsets.zero, child: child),
+        ),
+      );
+    }
     final resolvedTint =
         tintColor ?? (c.isDark ? const Color(0xFF1C1C1E) : Colors.white);
     final resolvedAlpha = tintAlpha ?? (c.isDark ? 0.24 : 0.28);
@@ -260,7 +277,7 @@ class PomeloGlassSheet extends StatelessWidget {
     final c = context.pomelo;
     final bottomSafe = MediaQuery.paddingOf(context).bottom;
     final resolvedPadding = padding.add(EdgeInsets.only(bottom: bottomSafe));
-    const radius = BorderRadius.vertical(top: Radius.circular(28));
+    const radius = BorderRadius.vertical(top: Radius.circular(16));
     final content = Column(
       mainAxisSize: height == null ? MainAxisSize.min : MainAxisSize.max,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -272,9 +289,7 @@ class PomeloGlassSheet extends StatelessWidget {
               height: 4.5,
               margin: const EdgeInsets.only(bottom: 14),
               decoration: BoxDecoration(
-                color: c.isDark
-                    ? Colors.white.withValues(alpha: 0.28)
-                    : Colors.black.withValues(alpha: 0.16),
+                color: c.textMuted.withValues(alpha: 0.55),
                 borderRadius: BorderRadius.circular(999),
               ),
             ),
@@ -383,10 +398,7 @@ class PomeloGlassDialog extends StatelessWidget {
               child: content,
             ),
             const SizedBox(height: 14),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: actions,
-            ),
+            Row(mainAxisAlignment: MainAxisAlignment.end, children: actions),
           ],
         ),
       ),
@@ -483,14 +495,20 @@ class _PomeloLiquidModeControlState extends State<PomeloLiquidModeControl>
     final targetIdx = _modes.indexOf(_displayedMode).toDouble();
     final targetPos = _dragPos ?? targetIdx;
     final posDelta = targetPos - _posSpring.x;
-    final travelling = _dragPos == null &&
+    final travelling =
+        _dragPos == null &&
         posDelta.abs() > 0.12 &&
         (posDelta.sign == _posSpring.v.sign || _posSpring.v.abs() < 0.05);
 
     final a = _dragPos != null
         ? _posSpring.step(targetPos, 40.0, 0.999, dt)
         : _posSpring.step(targetPos, 15.0, 0.84, dt);
-    final b = _pressSpring.step(_pressed || travelling ? 1.0 : 0.0, 18.0, 0.84, dt);
+    final b = _pressSpring.step(
+      _pressed || travelling ? 1.0 : 0.0,
+      18.0,
+      0.84,
+      dt,
+    );
 
     _refreshTrackOrigin();
     if (mounted) setState(() {});
@@ -550,8 +568,9 @@ class _PomeloLiquidModeControlState extends State<PomeloLiquidModeControl>
           final lensLeft = centerX - lensW / 2;
           final lensTop = centerY - lensH / 2;
 
-          final selectedIdx =
-              _modes.indexOf(_displayedMode).clamp(0, count - 1);
+          final selectedIdx = _modes
+              .indexOf(_displayedMode)
+              .clamp(0, count - 1);
           final isLifted = pc > 0.02;
 
           final restPillBg = widget.isConnected
@@ -616,7 +635,10 @@ class _PomeloLiquidModeControlState extends State<PomeloLiquidModeControl>
               _wakeTicker();
             },
             onHorizontalDragEnd: (_) {
-              final idx = (_dragPos ?? _posSpring.x).round().clamp(0, count - 1);
+              final idx = (_dragPos ?? _posSpring.x).round().clamp(
+                0,
+                count - 1,
+              );
               _commitIndex(idx);
             },
             onHorizontalDragCancel: () {
@@ -651,7 +673,8 @@ class _PomeloLiquidModeControlState extends State<PomeloLiquidModeControl>
                     left: _trackPadding + segmentWidth * idx - 0.5,
                     top: (height - 15) / 2,
                     child: Opacity(
-                      opacity: (!isLifted &&
+                      opacity:
+                          (!isLifted &&
                               (idx == selectedIdx || idx == selectedIdx + 1))
                           ? 0.0
                           : 1.0,
@@ -763,7 +786,9 @@ class _PomeloLiquidModeControlState extends State<PomeloLiquidModeControl>
                         shadows: [
                           BoxShadow(
                             color: Colors.black.withValues(
-                              alpha: optics.shadowOpacity * clear *
+                              alpha:
+                                  optics.shadowOpacity *
+                                  clear *
                                   (c.isDark ? 1.6 : 1.2),
                             ),
                             blurRadius: math.max(optics.shadowSoftness, 6.0),
@@ -791,7 +816,7 @@ class PomeloPillButton extends StatelessWidget {
     required this.onTap,
     this.backgroundColor,
     this.foregroundColor,
-    this.padding = const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+    this.padding = const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
     this.expanded = false,
   });
 
@@ -810,13 +835,8 @@ class PomeloPillButton extends StatelessWidget {
       alignment: expanded ? Alignment.center : null,
       decoration: BoxDecoration(
         color: backgroundColor ?? c.accentPrimaryBg,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: c.isDark
-              ? Colors.white.withValues(alpha: 0.08)
-              : Colors.white.withValues(alpha: 0.45),
-          width: 0.6,
-        ),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: c.borderSubtle, width: 0.6),
       ),
       child: Text(
         label,
@@ -847,7 +867,7 @@ class PomeloPillButton extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(8),
         child: child,
       ),
     );
@@ -864,7 +884,7 @@ class PomeloCard extends StatelessWidget {
     this.padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
     this.borderColor,
     this.backgroundColor,
-    this.borderRadius = 20,
+    this.borderRadius = 12,
     this.borderWidth = 0.9,
   });
 
@@ -890,13 +910,15 @@ class PomeloCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: backgroundColor ?? c.bgCard,
         borderRadius: radius,
-        boxShadow: [
-          BoxShadow(
-            color: c.shadowCard,
-            blurRadius: c.isDark ? 16 : 14,
-            offset: const Offset(0, 5),
-          ),
-        ],
+        boxShadow: Platform.isWindows
+            ? [
+                BoxShadow(
+                  color: c.shadowCard,
+                  blurRadius: c.isDark ? 16 : 14,
+                  offset: const Offset(0, 5),
+                ),
+              ]
+            : const <BoxShadow>[],
       ),
       child: CustomPaint(
         foregroundPainter: SpecularGlassBorderPainter(
@@ -945,7 +967,8 @@ class _PomeloSwitchState extends State<PomeloSwitch>
   static const double _designKnobW = 81.0;
   static const double _designKnobH = 51.0;
   static const double _designPad = (_designTrackH - _designKnobH) / 2.0;
-  static const double _designTravel = _designTrackW - _designKnobW - _designPad * 2.0;
+  static const double _designTravel =
+      _designTrackW - _designKnobW - _designPad * 2.0;
   static const double _lensScale = 1.55;
   static const double _refraction = 22.0;
   static const double _knobBounce = 0.18;
@@ -1016,14 +1039,20 @@ class _PomeloSwitchState extends State<PomeloSwitch>
 
     final target = _dragPos ?? (widget.value ? 1.0 : 0.0);
     final delta = target - _posSpring.x;
-    final travelling = _dragPos == null &&
+    final travelling =
+        _dragPos == null &&
         delta.abs() > 0.14 &&
         (delta.sign == _posSpring.v.sign || _posSpring.v.abs() < 0.05);
 
     final a = _dragPos != null
         ? _posSpring.step(target, 40.0, 1.0, dt)
         : _posSpring.step(target, 16.0, 1.0 - _knobBounce, dt);
-    final b = _pressSpring.step(_pressed || travelling ? 1.0 : 0.0, 18.0, 0.86, dt);
+    final b = _pressSpring.step(
+      _pressed || travelling ? 1.0 : 0.0,
+      18.0,
+      0.86,
+      dt,
+    );
 
     _refreshTrackOrigin();
     if (mounted) setState(() {});
@@ -1061,20 +1090,27 @@ class _PomeloSwitchState extends State<PomeloSwitch>
     // Exact pressedLens() morph from physics.ts with frostAtRest = 1.0.
     final frost = 1.0 - pc;
     final clear = 1.0 - frost;
-    final knobW = (_designKnobW + (_designKnobW * _lensScale - _designKnobW) * p) * _unit;
-    final knobH = (_designKnobH + (_designKnobH * _lensScale - _designKnobH) * p) * _unit;
+    final knobW =
+        (_designKnobW + (_designKnobW * _lensScale - _designKnobW) * p) * _unit;
+    final knobH =
+        (_designKnobH + (_designKnobH * _lensScale - _designKnobH) * p) * _unit;
     final cx = (_designPad + _designKnobW / 2.0 + pos * _designTravel) * _unit;
     final cy = (_designTrackH / 2.0) * _unit;
     final knobLeft = cx - knobW / 2.0;
     final knobTop = cy - knobH / 2.0;
 
     final k = (_designKnobH * _lensScale) / 120.0;
-    final optics = const GlassOptics().scaled(k, refractionOverride: _refraction * _unit);
+    final optics = const GlassOptics().scaled(
+      k,
+      refractionOverride: _refraction * _unit,
+    );
     final bevel = math.max(
-      (_designKnobH * 0.42 + (optics.bevelWidth - _designKnobH * 0.42) * pc) * _unit,
+      (_designKnobH * 0.42 + (optics.bevelWidth - _designKnobH * 0.42) * pc) *
+          _unit,
       2.0,
     );
-    final refract = (optics.restRefraction * _unit +
+    final refract =
+        (optics.restRefraction * _unit +
             (_refraction * _unit - optics.restRefraction * _unit) * pc) *
         (0.06 + 0.94 * clear);
 
@@ -1131,8 +1167,10 @@ class _PomeloSwitchState extends State<PomeloSwitch>
       },
       onHorizontalDragUpdate: (details) {
         final travelPx = _designTravel * _unit;
-        final nextPos = (_dragStartPos + (details.localPosition.dx - _dragStartX) / travelPx)
-            .clamp(0.0, 1.0);
+        final nextPos =
+            (_dragStartPos +
+                    (details.localPosition.dx - _dragStartX) / travelPx)
+                .clamp(0.0, 1.0);
         _dragPos = nextPos;
         _recordTrail(
           details.localPosition.dx,
@@ -1152,7 +1190,9 @@ class _PomeloSwitchState extends State<PomeloSwitch>
         }
         final vPxMs = (details.primaryVelocity ?? 0.0) / 1000.0;
         if (vPxMs.abs() > speed.abs()) speed = vPxMs;
-        final next = speed.abs() >= _flickSpeed ? speed > 0 : (_dragPos ?? 0.0) > 0.5;
+        final next = speed.abs() >= _flickSpeed
+            ? speed > 0
+            : (_dragPos ?? 0.0) > 0.5;
         _commitValue(next);
       },
       onHorizontalDragCancel: () {
@@ -1168,87 +1208,91 @@ class _PomeloSwitchState extends State<PomeloSwitch>
           width: _trackW,
           height: _trackH,
           child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            // Flat iOS recessed pill track
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: trackColor,
-                  borderRadius: BorderRadius.circular(999),
+            clipBehavior: Clip.none,
+            children: [
+              // Flat iOS recessed pill track
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: trackColor,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
                 ),
               ),
-            ),
 
-            // Resting pure white pill knob (exact Switch.tsx frostCenter/frostEdge)
-            if (frost > 0.02)
-              Positioned(
-                left: knobLeft,
-                top: knobTop,
-                width: knobW,
-                height: knobH,
-                child: Opacity(
-                  opacity: frost,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(999),
-                      gradient: const LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Color(0xFFFFFFFF), Color(0xFFE9EBEF)],
+              // Resting pure white pill knob (exact Switch.tsx frostCenter/frostEdge)
+              if (frost > 0.02)
+                Positioned(
+                  left: knobLeft,
+                  top: knobTop,
+                  width: knobW,
+                  height: knobH,
+                  child: Opacity(
+                    opacity: frost,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(999),
+                        gradient: const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0xFFFFFFFF), Color(0xFFE9EBEF)],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
 
-            // Swollen clear refractive Liquid Glass droplet (bilalgursen optics)
-            if (showLens)
-              Positioned(
-                left: knobLeft,
-                top: knobTop,
-                width: knobW,
-                height: knobH,
-                child: IgnorePointer(
-                  child: LiquidGlassLens(
-                    overrideGlobalRect: overrideRect,
-                    borderRadius: knobH / 2.0,
-                    blurSigma: 0.0,
-                    bevelWidth: bevel,
-                    refractAmp: refract,
-                    dispersion: optics.dispersion * clear,
-                    magnify: 0.04 * pc,
-                    saturation: 1.38,
-                    frost: frost * 0.40,
-                    tintColor: Colors.white,
-                    tintAlpha: c.isDark ? 0.10 : 0.04,
-                    rimIntensity: optics.rimIntensity * clear,
-                    topReflection: optics.topReflection * clear,
-                    innerShading: optics.innerShading * clear,
-                    causticStrength: optics.causticStrength * clear,
-                    bezelShine: optics.bezelShine * clear,
-                    shadows: [
-                      BoxShadow(
-                        color: Colors.black.withValues(
-                          alpha: optics.shadowOpacity *
-                              (0.55 + 0.45 * pc) *
-                              clear *
-                              (c.isDark ? 1.45 : 1.0),
+              // Swollen clear refractive Liquid Glass droplet (bilalgursen optics)
+              if (showLens)
+                Positioned(
+                  left: knobLeft,
+                  top: knobTop,
+                  width: knobW,
+                  height: knobH,
+                  child: IgnorePointer(
+                    child: LiquidGlassLens(
+                      overrideGlobalRect: overrideRect,
+                      borderRadius: knobH / 2.0,
+                      blurSigma: 0.0,
+                      bevelWidth: bevel,
+                      refractAmp: refract,
+                      dispersion: optics.dispersion * clear,
+                      magnify: 0.04 * pc,
+                      saturation: 1.38,
+                      frost: frost * 0.40,
+                      tintColor: Colors.white,
+                      tintAlpha: c.isDark ? 0.10 : 0.04,
+                      rimIntensity: optics.rimIntensity * clear,
+                      topReflection: optics.topReflection * clear,
+                      innerShading: optics.innerShading * clear,
+                      causticStrength: optics.causticStrength * clear,
+                      bezelShine: optics.bezelShine * clear,
+                      shadows: [
+                        BoxShadow(
+                          color: Colors.black.withValues(
+                            alpha:
+                                optics.shadowOpacity *
+                                (0.55 + 0.45 * pc) *
+                                clear *
+                                (c.isDark ? 1.45 : 1.0),
+                          ),
+                          blurRadius: math.max(
+                            optics.shadowSoftness * (0.6 + 0.4 * pc) * _unit,
+                            4.0,
+                          ),
+                          offset: Offset(
+                            0,
+                            optics.shadowOffset *
+                                (0.5 + 0.5 * pc) *
+                                _unit *
+                                0.45,
+                          ),
                         ),
-                        blurRadius: math.max(
-                          optics.shadowSoftness * (0.6 + 0.4 * pc) * _unit,
-                          4.0,
-                        ),
-                        offset: Offset(
-                          0,
-                          optics.shadowOffset * (0.5 + 0.5 * pc) * _unit * 0.45,
-                        ),
-                      ),
-                    ],
-                    child: const SizedBox.expand(),
+                      ],
+                      child: const SizedBox.expand(),
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),

@@ -326,12 +326,13 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
                 ],
               ),
 
-              // Subtle bottom edge scrim so content softly transitions behind dock
+              // Small bottom scrim keeps the fixed navigation legible without
+              // turning the entire shell into a decorative gradient.
               Positioned(
                 left: 0,
                 right: 0,
                 bottom: 0,
-                height: bottomInset + 96,
+                height: bottomInset + 72,
                 child: IgnorePointer(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
@@ -341,7 +342,7 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
                         colors: [
                           c.bgPageBottom.withValues(alpha: 0.0),
                           c.bgPageBottom.withValues(
-                            alpha: c.isDark ? 0.26 : 0.08,
+                            alpha: c.isDark ? 0.18 : 0.04,
                           ),
                         ],
                       ),
@@ -350,53 +351,23 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
                 ),
               ),
 
-              // Floating Liquid Glass capsule tab bar with live GLSL refraction
+              // Bordered navigation dock. The selected item is a quiet state
+              // fill rather than a floating optical pill.
               Positioned(
-                left: 18,
-                right: 18,
-                bottom: bottomInset + 14,
+                left: 12,
+                right: 12,
+                bottom: bottomInset + 10,
                 child: PomeloGlassSurface(
-                  borderRadius: BorderRadius.circular(999),
-                  blurSigma: 10,
-                  tintColor: c.isDark
-                      ? const Color(0xFF1C1C22)
-                      : Colors.white,
-                  tintAlpha: c.isDark ? 0.22 : 0.26,
-                  refractAmp: 18,
-                  bevelWidth: 14,
-                  chromatic: 0.16,
-                  saturation: 1.65,
-                  magnify: 0.03,
-                  rimIntensity: 0.72,
-                  topReflection: 0.10,
-                  innerShading: 0.045,
-                  causticStrength: 0.10,
-                  bezelShine: 0.86,
-                  padding: const EdgeInsets.all(5),
-                  shadows: [
-                    BoxShadow(
-                      color: Colors.black.withValues(
-                        alpha: c.isDark ? 0.45 : 0.14,
-                      ),
-                      blurRadius: 26,
-                      offset: const Offset(0, 10),
-                    ),
-                    BoxShadow(
-                      color: Colors.black.withValues(
-                        alpha: c.isDark ? 0.20 : 0.04,
-                      ),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+                  borderRadius: BorderRadius.circular(14),
+                  padding: const EdgeInsets.all(4),
                   child: SizedBox(
-                    height: 56,
+                    height: 58,
                     child: LayoutBuilder(
                       builder: (context, constraints) {
                         final itemWidth = constraints.maxWidth / tabs.length;
                         return Stack(
                           children: [
-                            // Sliding clear glass pill indicator
+                            // Selected item indicator
                             AnimatedPositioned(
                               duration: const Duration(milliseconds: 280),
                               curve: Curves.easeOutBack,
@@ -404,37 +375,16 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
                               top: 0,
                               bottom: 0,
                               width: itemWidth,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(999),
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: c.isDark
-                                        ? [
-                                            Colors.white.withValues(alpha: 0.22),
-                                            Colors.white.withValues(alpha: 0.09),
-                                          ]
-                                        : [
-                                            Colors.white.withValues(alpha: 0.76),
-                                            Colors.white.withValues(alpha: 0.44),
-                                          ],
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 2,
+                                  vertical: 2,
+                                ),
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(10),
+                                    color: c.accentPrimaryBg,
                                   ),
-                                  border: Border.all(
-                                    color: c.isDark
-                                        ? Colors.white.withValues(alpha: 0.26)
-                                        : Colors.white.withValues(alpha: 0.94),
-                                    width: 0.85,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(
-                                        alpha: c.isDark ? 0.28 : 0.07,
-                                      ),
-                                      blurRadius: 10,
-                                      offset: const Offset(0, 3),
-                                    ),
-                                  ],
                                 ),
                               ),
                             ),
@@ -445,9 +395,13 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
                                   Expanded(
                                     child: GestureDetector(
                                       behavior: HitTestBehavior.opaque,
-                                      onTap: () => ref
-                                          .read(activeTabProvider.notifier)
-                                          .state = i,
+                                      onTap: () =>
+                                          ref
+                                                  .read(
+                                                    activeTabProvider.notifier,
+                                                  )
+                                                  .state =
+                                              i,
                                       child: Column(
                                         mainAxisAlignment:
                                             MainAxisAlignment.center,

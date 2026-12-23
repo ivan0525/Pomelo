@@ -154,11 +154,11 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> {
                 fillColor: c.bgCard,
                 contentPadding: const EdgeInsets.symmetric(vertical: 9),
                 enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(10),
                   borderSide: BorderSide(color: c.borderSubtle),
                 ),
                 focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(10),
                   borderSide: BorderSide(color: c.accentPrimary, width: 1.4),
                 ),
               ),
@@ -361,7 +361,7 @@ class _SubscriptionNodesCard extends StatelessWidget {
     final c = context.pomelo;
     final showActiveRow = isActiveProfile && activeNodeName != null;
 
-    final radius = BorderRadius.circular(20);
+    final radius = BorderRadius.circular(12);
     final hasAccentBorder = isActiveProfile;
     final activeBorderColor = isExpanded
         ? c.accentPrimary.withValues(alpha: 0.48)
@@ -372,13 +372,7 @@ class _SubscriptionNodesCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: c.bgCard,
         borderRadius: radius,
-        boxShadow: [
-          BoxShadow(
-            color: c.shadowCard,
-            blurRadius: c.isDark ? 16 : 14,
-            offset: const Offset(0, 5),
-          ),
-        ],
+        boxShadow: const <BoxShadow>[],
       ),
       child: CustomPaint(
         foregroundPainter: SpecularGlassBorderPainter(
@@ -581,78 +575,78 @@ class _SubscriptionNodesCard extends StatelessWidget {
                 ),
               ),
 
-            // Expandable 2-column node grid
-            AnimatedCrossFade(
-              duration: const Duration(milliseconds: 240),
-              sizeCurve: Curves.easeOutCubic,
-              crossFadeState: isExpanded
-                  ? CrossFadeState.showSecond
-                  : CrossFadeState.showFirst,
-              firstChild: const SizedBox(width: double.infinity, height: 0),
-              secondChild: Column(
-                children: [
-                  Divider(height: 1, thickness: 0.7, color: c.separator),
-                  if (nodes.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 18,
-                      ),
-                      child: Center(
-                        child: Text(
-                          totalCount > 0 && hideTimeoutActive
-                              ? strings.noMatchingNodes
-                              : strings.providerNodesPending,
-                          style: TextStyle(fontSize: 12, color: c.textMuted),
+              // Expandable 2-column node grid
+              AnimatedCrossFade(
+                duration: const Duration(milliseconds: 240),
+                sizeCurve: Curves.easeOutCubic,
+                crossFadeState: isExpanded
+                    ? CrossFadeState.showSecond
+                    : CrossFadeState.showFirst,
+                firstChild: const SizedBox(width: double.infinity, height: 0),
+                secondChild: Column(
+                  children: [
+                    Divider(height: 1, thickness: 0.7, color: c.separator),
+                    if (nodes.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 18,
+                        ),
+                        child: Center(
+                          child: Text(
+                            totalCount > 0 && hideTimeoutActive
+                                ? strings.noMatchingNodes
+                                : strings.providerNodesPending,
+                            style: TextStyle(fontSize: 12, color: c.textMuted),
+                          ),
+                        ),
+                      )
+                    else
+                      Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 2,
+                                mainAxisSpacing: 9,
+                                crossAxisSpacing: 9,
+                                childAspectRatio: 1.62,
+                              ),
+                          itemCount: nodes.length,
+                          itemBuilder: (context, i) {
+                            final node = nodes[i];
+                            final isSelected =
+                                isActiveProfile && node.name == activeNodeName;
+                            final isTesting = testingNodes.contains(
+                              '$profileId::${node.name}',
+                            );
+                            final parts = node.name.split('·');
+                            final title = parts.first.trim();
+                            final subtitle = parts.length > 1
+                                ? parts.sublist(1).join('·').trim()
+                                : node.type;
+
+                            return _NodeItemTile(
+                              title: title,
+                              subtitle: subtitle,
+                              protocolTag: node.shortProtocolTag,
+                              delayMs: node.latestDelay,
+                              isSelected: isSelected,
+                              isTesting: isTesting,
+                              strings: strings,
+                              onTap: () => onSelectNode(node.name),
+                            );
+                          },
                         ),
                       ),
-                    )
-                  else
-                    Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: GridView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2,
-                              mainAxisSpacing: 9,
-                              crossAxisSpacing: 9,
-                              childAspectRatio: 1.62,
-                            ),
-                        itemCount: nodes.length,
-                        itemBuilder: (context, i) {
-                          final node = nodes[i];
-                          final isSelected =
-                              isActiveProfile && node.name == activeNodeName;
-                          final isTesting = testingNodes.contains(
-                            '$profileId::${node.name}',
-                          );
-                          final parts = node.name.split('·');
-                          final title = parts.first.trim();
-                          final subtitle = parts.length > 1
-                              ? parts.sublist(1).join('·').trim()
-                              : node.type;
-
-                          return _NodeItemTile(
-                            title: title,
-                            subtitle: subtitle,
-                            protocolTag: node.shortProtocolTag,
-                            delayMs: node.latestDelay,
-                            isSelected: isSelected,
-                            isTesting: isTesting,
-                            strings: strings,
-                            onTap: () => onSelectNode(node.name),
-                          );
-                        },
-                      ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
       ),
     );
   }
@@ -701,7 +695,7 @@ class _NodeItemTile extends StatelessWidget {
       duration: const Duration(milliseconds: 180),
       decoration: BoxDecoration(
         color: isSelected ? c.accentPrimaryBg : c.bgCardSoft,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: isSelected ? c.accentPrimary : c.borderSubtle,
           width: isSelected ? 1.4 : 0.7,
@@ -709,11 +703,11 @@ class _NodeItemTile extends StatelessWidget {
       ),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(10),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(10),
           child: Padding(
             padding: const EdgeInsets.all(11),
             child: Column(

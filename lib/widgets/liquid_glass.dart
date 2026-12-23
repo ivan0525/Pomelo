@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -261,7 +262,8 @@ class _LiquidGlassLensState extends State<LiquidGlassLens> {
       final origin = ro.localToGlobal(Offset.zero);
       final rect = origin & ro.size;
       final dpr = MediaQuery.devicePixelRatioOf(context);
-      final changed = _lastGlobalRect == null ||
+      final changed =
+          _lastGlobalRect == null ||
           (rect.left - _lastGlobalRect!.left).abs() > 0.5 ||
           (rect.top - _lastGlobalRect!.top).abs() > 0.5 ||
           (rect.width - _lastGlobalRect!.width).abs() > 0.5 ||
@@ -385,6 +387,18 @@ class _LiquidGlassLensState extends State<LiquidGlassLens> {
           : widget.child,
     );
 
+    if (!Platform.isWindows) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: c.bgCard,
+          borderRadius: radius,
+          border: Border.all(color: c.borderSubtle),
+          boxShadow: widget.shadows ?? const <BoxShadow>[],
+        ),
+        child: ClipRRect(borderRadius: radius, child: paddedChild),
+      );
+    }
+
     final effectiveRect = widget.overrideGlobalRect ?? _lastGlobalRect;
     final effectiveDpr = widget.overrideGlobalRect != null
         ? MediaQuery.devicePixelRatioOf(context)
@@ -409,7 +423,8 @@ class _LiquidGlassLensState extends State<LiquidGlassLens> {
       );
     }
 
-    final useShader = LiquidGlassShader.isSupported &&
+    final useShader =
+        LiquidGlassShader.isSupported &&
         LiquidGlassShader.program != null &&
         effectiveRect != null;
 
@@ -429,12 +444,16 @@ class _LiquidGlassLensState extends State<LiquidGlassLens> {
             : DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: radius,
-                  color: (widget.tintColor ??
-                          (c.isDark ? const Color(0xFF1C1C1E) : Colors.white))
-                      .withValues(
-                        alpha: math.max(widget.frost, widget.tintAlpha)
-                            .clamp(0.18, 0.92),
-                      ),
+                  color:
+                      (widget.tintColor ??
+                              (c.isDark
+                                  ? const Color(0xFF1C1C1E)
+                                  : Colors.white))
+                          .withValues(
+                            alpha: math
+                                .max(widget.frost, widget.tintAlpha)
+                                .clamp(0.18, 0.92),
+                          ),
                 ),
                 child: CustomPaint(
                   foregroundPainter: SpecularGlassBorderPainter(
@@ -458,10 +477,7 @@ class _LiquidGlassLensState extends State<LiquidGlassLens> {
     // never samples its own black drop shadow through the translucent face.
     return CustomPaint(
       key: _key,
-      painter: _OuterGlassShadowPainter(
-        borderRadius: radius,
-        shadows: shadows,
-      ),
+      painter: _OuterGlassShadowPainter(borderRadius: radius, shadows: shadows),
       child: glassBody,
     );
   }

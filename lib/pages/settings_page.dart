@@ -1153,18 +1153,12 @@ class _SettingsCardGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.pomelo;
-    final radius = BorderRadius.circular(20);
+    final radius = BorderRadius.circular(12);
     return Container(
       decoration: BoxDecoration(
         color: c.bgCard,
         borderRadius: radius,
-        boxShadow: [
-          BoxShadow(
-            color: c.shadowCard,
-            blurRadius: c.isDark ? 16 : 14,
-            offset: const Offset(0, 5),
-          ),
-        ],
+        boxShadow: const <BoxShadow>[],
       ),
       child: CustomPaint(
         foregroundPainter: SpecularGlassBorderPainter(
@@ -2512,7 +2506,10 @@ class _AdBlockAllowlistSheetState
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: c.accentPrimary, width: 1.5),
+                      borderSide: BorderSide(
+                        color: c.accentPrimary,
+                        width: 1.5,
+                      ),
                     ),
                   ),
                 ),
