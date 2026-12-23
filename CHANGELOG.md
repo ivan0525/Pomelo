@@ -10,6 +10,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.1.10] - 2026-12-23
+
+### Changed
+- **Android Bordered Zinc Surface System**: Updated mobile `PomeloColors` (`light` and `dark`), `PomeloTheme` (`CardThemeData`, `InputDecorationTheme`, button themes, and `BottomSheetThemeData`), navigation dock, proxy cards, and settings card groups to a flat zinc palette with 1px borders, restrained radii (`10–14dp`), `#2563EB` primary accent, and non-shader flat cards on non-Windows platforms. Kept Windows `DesktopPalette` and `LiquidGlassLens` shader path unchanged.
+
+### Fixed
+- **Android VPN Underlying Network Handover**: Replaced `ConnectivityManager.registerDefaultNetworkCallback` in `PomeloVpnService` with an explicit `NetworkRequest` requiring `NET_CAPABILITY_INTERNET` and `NET_CAPABILITY_NOT_VPN` (`registerBestMatchingNetworkCallback` on API 31+, scored fallback on API 24–30). Prevented the callback from binding to Pomelo's own VPN interface, retained `lastConnectedNetworkHandle` across `onLost` and `onAvailable`, serialized updates under `executor` / `networkStateLock` with `monitorGeneration` guarding, deduplicated `onLost`, and immediately reset underlying networks and stale connections on handover. Fixed domestic apps such as Douyin and Galaxy Store showing network errors after Wi-Fi/cellular switches or idle reconnections.
+- **Samsung China Store Direct Routing**: Inserted `AND,((GEOSITE,samsung),(GEOIP,CN)),DIRECT` between `GEOSITE,cn,DIRECT` and `GEOSITE,geolocation-!cn,<Select>` in `ConfigGenerator` so China-IP Samsung domains (`cn-ms.galaxyappstore.com`, `cn-ureca.galaxyappstore.com`, `img.galaxyappstore.com`) route directly instead of through overseas proxy nodes, while non-Samsung domains short-circuit without extra DNS lookups.
+- **Android System DNS Port Normalization**: Added `parseSystemDNSServers` in `core/network_dns.go` and updated `core/android_cmfa.go` to normalize bare IPv4/IPv6 addresses to `ip:53` / `[ipv6]:53`, deduplicate entries, and drop invalid addresses so subscriptions referencing `system` DNS resolve cleanly.
+
+---
+
 ## [1.1.9] - 2026-12-20
 
 ### Added

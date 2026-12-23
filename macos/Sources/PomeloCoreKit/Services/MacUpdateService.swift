@@ -85,7 +85,7 @@ public final class MacUpdateService: @unchecked Sendable {
            !v.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return v
         }
-        return "1.1.9"
+        return "1.1.10"
     }
 
     public static func hostMacArchToken() -> String {
