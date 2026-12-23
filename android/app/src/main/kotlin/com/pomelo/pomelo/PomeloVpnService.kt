@@ -13,14 +13,18 @@ import android.net.IpPrefix
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.VpnService
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.service.quicksettings.TileService
 import android.util.Log
 import java.net.InetAddress
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 
 data class NativeVpnState(
     val status: String = "disconnected",
@@ -107,16 +111,17 @@ class PomeloVpnService : VpnService() {
 
     private val executor = Executors.newSingleThreadExecutor()
     private val networkCallbackLock = Any()
+    private val networkStateLock = Any()
+    private val monitorGeneration = AtomicLong(0L)
     private var tunInterface: ParcelFileDescriptor? = null
 
     @Volatile
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
-    @Volatile
-    private var lastUnderlyingNetwork: Network? = null
-
-    @Volatile
+    private var activeUnderlyingNetwork: Network? = null
+    private var lastConnectedNetworkHandle: Long? = null
     private var lastDnsSignature: String? = null
+    private val availablePhysicalNetworks = LinkedHashMap<Network, NetworkCapabilities>()
 
     private fun isZh(): Boolean =
         java.util.Locale.getDefault().language.equals("zh", ignoreCase = true)
@@ -420,23 +425,85 @@ class PomeloVpnService : VpnService() {
     private fun registerNetworkMonitor() {
         unregisterNetworkMonitor()
         val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        val generation = monitorGeneration.incrementAndGet()
+        val useBestMatching = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .build()
 
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                handleNetworkUpdate(cm, network, null)
+                runCatching {
+                    executor.execute {
+                        if (monitorGeneration.get() != generation) return@execute
+                        if (useBestMatching) {
+                            applyUnderlyingNetwork(cm, network, null)
+                        } else {
+                            val caps = runCatching { cm.getNetworkCapabilities(network) }.getOrNull()
+                            if (caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) {
+                                synchronized(networkStateLock) {
+                                    availablePhysicalNetworks[network] = caps
+                                }
+                                applyBestAvailablePhysicalNetwork(cm)
+                            }
+                        }
+                    }
+                }
+            }
+
+            override fun onCapabilitiesChanged(
+                network: Network,
+                networkCapabilities: NetworkCapabilities
+            ) {
+                if (useBestMatching) return
+                runCatching {
+                    executor.execute {
+                        if (monitorGeneration.get() != generation) return@execute
+                        if (!networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) {
+                            return@execute
+                        }
+                        synchronized(networkStateLock) {
+                            availablePhysicalNetworks[network] = networkCapabilities
+                        }
+                        applyBestAvailablePhysicalNetwork(cm)
+                    }
+                }
             }
 
             override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
-                handleNetworkUpdate(cm, network, linkProperties)
+                runCatching {
+                    executor.execute {
+                        if (monitorGeneration.get() != generation) return@execute
+                        if (useBestMatching) {
+                            applyUnderlyingNetwork(cm, network, linkProperties)
+                        } else {
+                            val current = synchronized(networkStateLock) { activeUnderlyingNetwork }
+                            if (current == network) {
+                                applyUnderlyingNetwork(cm, network, linkProperties)
+                            }
+                        }
+                    }
+                }
             }
 
             override fun onLost(network: Network) {
-                if (network == lastUnderlyingNetwork) {
-                    lastUnderlyingNetwork = null
-                    lastDnsSignature = null
-                    runCatching {
-                        executor.execute {
-                            runCatching { setUnderlyingNetworks(null) }
+                runCatching {
+                    executor.execute {
+                        if (monitorGeneration.get() != generation) return@execute
+                        if (useBestMatching) {
+                            handleUnderlyingNetworkLost(network)
+                        } else {
+                            val nextBest = synchronized(networkStateLock) {
+                                availablePhysicalNetworks.remove(network)
+                                pickBestPhysicalNetworkLocked()
+                            }
+                            if (nextBest != null) {
+                                applyUnderlyingNetwork(cm, nextBest, null)
+                            } else {
+                                handleUnderlyingNetworkLost(network)
+                            }
                         }
                     }
                 }
@@ -447,16 +514,40 @@ class PomeloVpnService : VpnService() {
             networkCallback = callback
         }
         runCatching {
-            cm.registerDefaultNetworkCallback(callback)
-            cm.activeNetwork?.let { active ->
-                handleNetworkUpdate(cm, active, cm.getLinkProperties(active))
+            if (useBestMatching) {
+                cm.registerBestMatchingNetworkCallback(
+                    request,
+                    callback,
+                    Handler(Looper.getMainLooper())
+                )
+            } else {
+                cm.registerNetworkCallback(request, callback)
             }
         }.onFailure {
-            Log.w(TAG, "registerDefaultNetworkCallback failed: ${it.message}")
+            Log.w(TAG, "registerNetworkMonitor failed: ${it.message}")
         }
     }
 
-    private fun handleNetworkUpdate(
+    private fun pickBestPhysicalNetworkLocked(): Network? {
+        return availablePhysicalNetworks.entries.maxByOrNull { (_, caps) ->
+            var score = 0
+            if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) score += 100
+            score += when {
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> 30
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> 20
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> 10
+                else -> 1
+            }
+            score
+        }?.key
+    }
+
+    private fun applyBestAvailablePhysicalNetwork(cm: ConnectivityManager) {
+        val best = synchronized(networkStateLock) { pickBestPhysicalNetworkLocked() } ?: return
+        applyUnderlyingNetwork(cm, best, null)
+    }
+
+    private fun applyUnderlyingNetwork(
         cm: ConnectivityManager,
         network: Network,
         linkProperties: LinkProperties?
@@ -472,35 +563,57 @@ class PomeloVpnService : VpnService() {
             ?.filter { it.isNotEmpty() && it != "198.18.0.2" && it != "fdfe:dcba:9876::2" }
             ?: emptyList()
         val dnsSig = dnsList.joinToString(",")
+        val handle = network.networkHandle
 
-        val previousNetwork = lastUnderlyingNetwork
-        val networkChanged = previousNetwork != null && previousNetwork != network
-        val dnsChanged = dnsSig != lastDnsSignature
-        if (previousNetwork == network && !dnsChanged) {
-            return
-        }
-
-        lastUnderlyingNetwork = network
-        lastDnsSignature = dnsSig
-
-        runCatching {
-            executor.execute {
-                runCatching { setUnderlyingNetworks(arrayOf(network)) }
-                MihomoCoreBridge.notifyNetworkChanged(dnsList, resetConnections = networkChanged)
+        val networkChanged: Boolean
+        synchronized(networkStateLock) {
+            val sameActiveNetwork = activeUnderlyingNetwork == network
+            val dnsChanged = dnsSig != lastDnsSignature
+            if (sameActiveNetwork && !dnsChanged) {
+                return
             }
+            networkChanged = lastConnectedNetworkHandle != null && lastConnectedNetworkHandle != handle
+            activeUnderlyingNetwork = network
+            lastConnectedNetworkHandle = handle
+            lastDnsSignature = dnsSig
         }
+
+        runCatching { setUnderlyingNetworks(arrayOf(network)) }
+        MihomoCoreBridge.notifyNetworkChanged(dnsList, resetConnections = networkChanged)
+        Log.i(TAG, "Underlying network updated: net=$network changed=$networkChanged dns=${dnsList.size}")
+    }
+
+    private fun handleUnderlyingNetworkLost(network: Network) {
+        synchronized(networkStateLock) {
+            if (activeUnderlyingNetwork != network) {
+                return
+            }
+            activeUnderlyingNetwork = null
+            lastDnsSignature = null
+        }
+
+        runCatching { setUnderlyingNetworks(null) }
+        MihomoCoreBridge.notifyNetworkChanged(emptyList(), resetConnections = true)
+        Log.i(TAG, "Underlying network lost: net=$network; reset underlying networks and active connections")
     }
 
     private fun unregisterNetworkMonitor() {
+        monitorGeneration.incrementAndGet()
         val cb = synchronized(networkCallbackLock) {
             val current = networkCallback
             networkCallback = null
             current
-        } ?: return
-        lastUnderlyingNetwork = null
-        lastDnsSignature = null
-        val cm = getSystemService(ConnectivityManager::class.java)
-        runCatching { cm?.unregisterNetworkCallback(cb) }
+        }
+        synchronized(networkStateLock) {
+            activeUnderlyingNetwork = null
+            lastConnectedNetworkHandle = null
+            lastDnsSignature = null
+            availablePhysicalNetworks.clear()
+        }
+        if (cb != null) {
+            val cm = getSystemService(ConnectivityManager::class.java)
+            runCatching { cm?.unregisterNetworkCallback(cb) }
+        }
         runCatching { setUnderlyingNetworks(null) }
     }
 

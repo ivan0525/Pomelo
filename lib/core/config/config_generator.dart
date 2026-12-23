@@ -688,6 +688,7 @@ class ConfigGenerator {
                 ? <String>[
                     'DOMAIN-SUFFIX,cn,DIRECT',
                     'GEOSITE,cn,DIRECT',
+                    'AND,((GEOSITE,samsung),(GEOIP,CN)),DIRECT',
                     if (matchTarget != null &&
                         matchTarget.isNotEmpty &&
                         matchTarget.toUpperCase() != 'DIRECT' &&

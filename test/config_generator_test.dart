@@ -177,10 +177,15 @@ rules:
 
       final rules = parsed['rules'] as YamlList;
       expect(rules, contains('GEOSITE,cn,DIRECT'));
+      expect(rules, contains('AND,((GEOSITE,samsung),(GEOIP,CN)),DIRECT'));
       expect(rules, contains('GEOSITE,geolocation-!cn,Proxy'));
       expect(
         rules.indexOf('GEOSITE,cn,DIRECT'),
-        lessThan(rules.indexOf('GEOIP,CN,DIRECT')),
+        lessThan(rules.indexOf('AND,((GEOSITE,samsung),(GEOIP,CN)),DIRECT')),
+      );
+      expect(
+        rules.indexOf('AND,((GEOSITE,samsung),(GEOIP,CN)),DIRECT'),
+        lessThan(rules.indexOf('GEOSITE,geolocation-!cn,Proxy')),
       );
       expect(
         rules.indexOf('GEOSITE,geolocation-!cn,Proxy'),

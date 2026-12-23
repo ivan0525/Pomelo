@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -232,6 +233,7 @@ rules:
   - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
   - DOMAIN-SUFFIX,cn,DIRECT
   - GEOSITE,cn,DIRECT
+  - AND,((GEOSITE,samsung),(GEOIP,CN)),DIRECT
   - GEOSITE,geolocation-!cn,Proxy
   - GEOIP,CN,DIRECT
   - MATCH,Proxy
@@ -267,4 +269,22 @@ func TestNotifyNetworkChanged(t *testing.T) {
 
 	NotifyNetworkChanged("10.0.0.1, 119.29.29.29", false)
 	NotifyNetworkChanged("", true)
+}
+
+func TestParseSystemDNSServers(t *testing.T) {
+	got := parseSystemDNSServers("202.96.128.86, 240e:1f:1::1, 223.5.5.5:53, [240e:1f:1::33]:5353, 202.96.128.86, invalid")
+	want := []string{
+		"202.96.128.86:53",
+		"[240e:1f:1::1]:53",
+		"223.5.5.5:53",
+		"[240e:1f:1::33]:5353",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("parseSystemDNSServers() = %v, want %v", got, want)
+	}
+
+	fallback := parseSystemDNSServers(" , ")
+	if !reflect.DeepEqual(fallback, defaultAndroidSystemDNS) {
+		t.Fatalf("parseSystemDNSServers(empty) = %v, want %v", fallback, defaultAndroidSystemDNS)
+	}
 }
