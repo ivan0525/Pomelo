@@ -141,7 +141,7 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
       final shouldRestart = await showDialog<bool>(
         context: context,
         barrierColor: const Color(0x4D000000),
-        builder: (ctx) => PomeloGlassDialog(
+        builder: (ctx) => PomeloDialog(
           title: Text(s.updateReadyTitle),
           content: Text(s.updateReadyBody),
           actions: [
@@ -278,20 +278,17 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
     }
     final c = context.pomelo;
     final activeIndex = ref.watch(activeTabProvider);
-    final isConnected = ref.watch(
-      pomeloControllerProvider.select((r) => r.isConnected),
-    );
     final settings = ref.watch(settingsProvider);
     final s = AppStrings.of(context, settings.locale);
     final tabs = [
       (
-        icon: Icons.bolt_outlined,
-        activeIcon: Icons.bolt_rounded,
+        icon: Icons.home_outlined,
+        activeIcon: Icons.home_rounded,
         label: s.tabConnect,
       ),
       (
-        icon: Icons.public_outlined,
-        activeIcon: Icons.public_rounded,
+        icon: Icons.dns_outlined,
+        activeIcon: Icons.dns_rounded,
         label: s.tabProxies,
       ),
       (
@@ -310,140 +307,100 @@ class _PomeloShellState extends ConsumerState<PomeloShell>
     return Scaffold(
       backgroundColor: c.bgPage,
       resizeToAvoidBottomInset: false,
-      body: PomeloAmbientCanvas(
-        isConnected: isConnected,
-        child: SafeArea(
-          bottom: false,
-          child: Stack(
-            children: [
-              IndexedStack(
-                index: activeIndex,
-                children: const [
-                  DashboardPage(),
-                  ProxiesPage(),
-                  ProfilesPage(),
-                  SettingsPage(),
-                ],
-              ),
-
-              // Small bottom scrim keeps the fixed navigation legible without
-              // turning the entire shell into a decorative gradient.
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: bottomInset + 72,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          c.bgPageBottom.withValues(alpha: 0.0),
-                          c.bgPageBottom.withValues(
-                            alpha: c.isDark ? 0.18 : 0.04,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
-              // Bordered navigation dock. The selected item is a quiet state
-              // fill rather than a floating optical pill.
-              Positioned(
-                left: 12,
-                right: 12,
-                bottom: bottomInset + 10,
-                child: PomeloGlassSurface(
-                  borderRadius: BorderRadius.circular(14),
-                  padding: const EdgeInsets.all(4),
-                  child: SizedBox(
-                    height: 58,
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final itemWidth = constraints.maxWidth / tabs.length;
-                        return Stack(
-                          children: [
-                            // Selected item indicator
-                            AnimatedPositioned(
-                              duration: const Duration(milliseconds: 280),
-                              curve: Curves.easeOutBack,
-                              left: activeIndex * itemWidth,
-                              top: 0,
-                              bottom: 0,
-                              width: itemWidth,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 2,
-                                  vertical: 2,
-                                ),
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(10),
-                                    color: c.accentPrimaryBg,
-                                  ),
-                                ),
-                              ),
-                            ),
-
-                            Row(
-                              children: [
-                                for (var i = 0; i < tabs.length; i++)
-                                  Expanded(
-                                    child: GestureDetector(
-                                      behavior: HitTestBehavior.opaque,
-                                      onTap: () =>
-                                          ref
-                                                  .read(
-                                                    activeTabProvider.notifier,
-                                                  )
-                                                  .state =
-                                              i,
-                                      child: Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          Icon(
-                                            activeIndex == i
-                                                ? tabs[i].activeIcon
-                                                : tabs[i].icon,
-                                            size: 21,
-                                            color: activeIndex == i
-                                                ? c.accentPrimary
-                                                : c.textSecondary,
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            tabs[i].label,
-                                            style: TextStyle(
-                                              fontSize: 10.5,
-                                              fontWeight: activeIndex == i
-                                                  ? FontWeight.w700
-                                                  : FontWeight.w500,
-                                              color: activeIndex == i
-                                                  ? c.accentPrimary
-                                                  : c.textSecondary,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+      body: SafeArea(
+        bottom: false,
+        child: IndexedStack(
+          index: activeIndex,
+          children: const [
+            DashboardPage(),
+            ProxiesPage(),
+            ProfilesPage(),
+            SettingsPage(),
+          ],
         ),
+      ),
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          color: c.bgCard,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: c.isDark
+              ? Border(top: BorderSide(color: c.borderSubtle, width: 0.8))
+              : null,
+          boxShadow: [
+            BoxShadow(
+              color: c.shadowNav,
+              blurRadius: 24,
+              offset: const Offset(0, -6),
+            ),
+          ],
+        ),
+        padding: EdgeInsets.fromLTRB(8, 12, 8, bottomInset + 10),
+        child: Row(
+          children: [
+            for (var i = 0; i < tabs.length; i++)
+              Expanded(
+                child: _BottomNavItem(
+                  icon: activeIndex == i ? tabs[i].activeIcon : tabs[i].icon,
+                  label: tabs[i].label,
+                  selected: activeIndex == i,
+                  onTap: () => ref.read(activeTabProvider.notifier).state = i,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BottomNavItem extends StatelessWidget {
+  const _BottomNavItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pomelo;
+    final color = selected ? c.accentPrimary : c.textMuted;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 22, color: color),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: color,
+            ),
+          ),
+          const SizedBox(height: 4),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            width: selected ? 22 : 0,
+            height: 2.5,
+            decoration: BoxDecoration(
+              color: selected ? c.accentPrimary : Colors.transparent,
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+        ],
       ),
     );
   }

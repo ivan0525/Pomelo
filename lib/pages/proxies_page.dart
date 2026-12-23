@@ -15,12 +15,17 @@ class ProxiesPage extends ConsumerStatefulWidget {
 }
 
 class _ProxiesPageState extends ConsumerState<ProxiesPage> {
+  final TextEditingController _searchCtrl = TextEditingController();
   String _searchQuery = '';
-  bool _showSearch = false;
   bool _sortByLatency = false;
   bool _hideTimeout = false;
-  final Set<String> _expandedProfileIds = {};
-  List<String> _lastProfileIds = const [];
+  String? _selectedProfileFilterId;
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,615 +38,453 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> {
 
     final profiles = profilesState.profiles;
     final activeProfileId = profilesState.activeProfileId;
+    final activeProfile = profilesState.activeProfile;
     final activeNodeName = runtime.activeLeafNodeName;
-    final profileIds = profiles.map((p) => p.id).toList();
 
-    // Default-expand only the active profile when the list of profiles changes,
-    // keeping all subscription cards freely collapsible.
-    final profilesChanged =
-        profileIds.length != _lastProfileIds.length ||
-        !List.generate(
-          profileIds.length,
-          (i) => profileIds[i] == _lastProfileIds[i],
-        ).every((eq) => eq);
-    if (profilesChanged) {
-      _lastProfileIds = List<String>.from(profileIds);
-      _expandedProfileIds.retainAll(profileIds);
-      if (profileIds.isNotEmpty && _expandedProfileIds.isEmpty) {
-        _expandedProfileIds.add(activeProfileId ?? profileIds.first);
-      }
+    if (_selectedProfileFilterId != null &&
+        !profiles.any((p) => p.id == _selectedProfileFilterId)) {
+      _selectedProfileFilterId = null;
     }
 
     final query = _searchQuery.toLowerCase();
 
+    List<ProxyNode> resolveProfileNodes(String profileId) {
+      final isActiveProfile = profileId == activeProfileId;
+      var rawNodes = runtime.profileNodes[profileId] ?? const <ProxyNode>[];
+      if (isActiveProfile && rawNodes.isEmpty) {
+        rawNodes = runtime.proxies.values
+            .where(PomeloController.isRealLeafNode)
+            .toList();
+      }
+      return rawNodes.map((node) {
+        if (isActiveProfile) {
+          final live = runtime.proxies[node.name];
+          if (live != null && live.history.isNotEmpty) {
+            return node.copyWith(history: live.history);
+          }
+        }
+        return node;
+      }).toList();
+    }
+
+    final activeNode = activeNodeName != null && activeProfile != null
+        ? resolveProfileNodes(
+            activeProfile.id,
+          ).where((n) => n.name == activeNodeName).firstOrNull ??
+              runtime.proxies[activeNodeName]
+        : null;
+    final isTestingActiveNode =
+        activeNodeName != null &&
+        (runtime.testingNodes.contains(activeNodeName) ||
+            (activeProfile != null &&
+                runtime.testingNodes.contains(
+                  '${activeProfile.id}::$activeNodeName',
+                )));
+
+    final visibleProfiles = _selectedProfileFilterId == null
+        ? profiles
+        : profiles.where((p) => p.id == _selectedProfileFilterId).toList();
+
+    var totalNodesCount = 0;
+    var onlineNodesCount = 0;
+    for (final p in profiles) {
+      final list = resolveProfileNodes(p.id);
+      totalNodesCount += list.length;
+      for (final n in list) {
+        final d = n.latestDelay;
+        if (d != null && d > 0) onlineNodesCount++;
+      }
+    }
+
+    final chipFilterItems = <Widget>[
+      if (profiles.length > 1) ...[
+        _FilterChipPill(
+          label: s.allFilter,
+          selected: _selectedProfileFilterId == null,
+          onTap: () => setState(() => _selectedProfileFilterId = null),
+        ),
+        for (final p in profiles)
+          _FilterChipPill(
+            label: p.name,
+            selected: _selectedProfileFilterId == p.id,
+            onTap: () => setState(() {
+              _selectedProfileFilterId =
+                  _selectedProfileFilterId == p.id ? null : p.id;
+            }),
+          ),
+        Container(
+          width: 1,
+          height: 18,
+          margin: const EdgeInsets.symmetric(horizontal: 2),
+          color: c.borderSubtle,
+        ),
+      ],
+      _FilterChipPill(
+        icon: Icons.bolt_rounded,
+        label: s.isEn ? 'Lowest ping' : '延迟优先',
+        selected: _sortByLatency,
+        onTap: () {
+          setState(() => _sortByLatency = !_sortByLatency);
+          PomeloToast.show(
+            context,
+            _sortByLatency ? s.sortByLatencyOn : s.sortByDefault,
+          );
+        },
+      ),
+      _FilterChipPill(
+        icon: Icons.visibility_off_outlined,
+        label: s.isEn ? 'Hide timeout' : '隐藏超时',
+        selected: _hideTimeout,
+        onTap: () {
+          setState(() => _hideTimeout = !_hideTimeout);
+          PomeloToast.show(
+            context,
+            _hideTimeout ? s.hideTimeoutOn : s.hideTimeoutOff,
+          );
+        },
+      ),
+    ];
+
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Top header bar
         Padding(
-          padding: const EdgeInsets.fromLTRB(18, 8, 18, 10),
-          child: SizedBox(
-            height: 44,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  s.proxiesTitle,
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.3,
-                    color: c.textPrimary,
-                  ),
-                ),
-                Row(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _SmallHeaderIcon(
-                      icon: _hideTimeout
-                          ? Icons.visibility_off_outlined
-                          : Icons.visibility_outlined,
-                      active: _hideTimeout,
-                      onTap: () {
-                        setState(() => _hideTimeout = !_hideTimeout);
-                        PomeloToast.show(
-                          context,
-                          _hideTimeout ? s.hideTimeoutOn : s.hideTimeoutOff,
+                    Text(
+                      s.proxiesTitle,
+                      style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.4,
+                        color: c.textPrimary,
+                      ),
+                    ),
+                    if (profiles.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        s.isEn
+                            ? '$onlineNodesCount / $totalNodesCount reachable'
+                            : '$onlineNodesCount / $totalNodesCount 可用',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: c.textMuted,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (profiles.isNotEmpty)
+                PomeloPillButton(
+                  label: s.testAll,
+                  backgroundColor: c.accentPrimaryBg,
+                  foregroundColor: c.accentPrimaryText,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 9,
+                  ),
+                  onTap: () async {
+                    PomeloToast.show(context, s.testingAllToast);
+                    final msg = await controller.testAllProfilesConnectivity();
+                    if (context.mounted) {
+                      PomeloToast.show(context, msg);
+                    }
+                  },
+                ),
+            ],
+          ),
+        ),
+        if (profiles.isEmpty)
+          Expanded(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    PomeloLeadingIcon(
+                      icon: Icons.hub_outlined,
+                      size: 64,
+                      iconSize: 30,
+                      color: c.accentPrimary,
+                      backgroundColor: c.accentPrimaryBg,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      s.noGroupsEmpty,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: c.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    PomeloPrimaryButton(
+                      icon: Icons.add_rounded,
+                      label: s.goImportProfile,
+                      onTap: () =>
+                          ref.read(activeTabProvider.notifier).state = 2,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          )
+        else ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 2, 20, 10),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: c.bgCard,
+                borderRadius: BorderRadius.circular(999),
+                border: c.isDark
+                    ? Border.all(color: c.borderSubtle, width: 0.8)
+                    : null,
+                boxShadow: pomeloCardShadows(c, blur: 16, offsetY: 4),
+              ),
+              child: TextField(
+                controller: _searchCtrl,
+                onChanged: (v) => setState(() => _searchQuery = v.trim()),
+                style: TextStyle(fontSize: 14, color: c.textPrimary),
+                decoration: InputDecoration(
+                  hintText: s.isEn
+                      ? 'Search node, region, or protocol...'
+                      : '搜索节点、地区或协议...',
+                  filled: false,
+                  prefixIcon: Padding(
+                    padding: const EdgeInsets.only(left: 6),
+                    child: Icon(
+                      Icons.search_rounded,
+                      size: 20,
+                      color: c.textMuted,
+                    ),
+                  ),
+                  suffixIcon: _searchQuery.isEmpty
+                      ? null
+                      : IconButton(
+                          icon: Icon(
+                            Icons.close_rounded,
+                            size: 18,
+                            color: c.textMuted,
+                          ),
+                          onPressed: () {
+                            _searchCtrl.clear();
+                            setState(() => _searchQuery = '');
+                          },
+                        ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                ),
+              ),
+            ),
+          ),
+          SizedBox(
+            height: 36,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              itemCount: chipFilterItems.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (_, i) => chipFilterItems[i],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Expanded(
+            child: ListView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: EdgeInsets.fromLTRB(
+                20,
+                2,
+                20,
+                20 + MediaQuery.viewInsetsOf(context).bottom,
+              ),
+              children: [
+                if (activeNode != null &&
+                    activeProfile != null &&
+                    query.isEmpty) ...[
+                  _ActiveSpotlightCard(
+                    node: activeNode,
+                    profileName: activeProfile.name,
+                    isConnected: runtime.isConnected,
+                    isTesting: isTestingActiveNode,
+                    isEn: s.isEn,
+                    onTest: () async {
+                      final msg = await controller.testSingleNodeDelay(
+                        activeNode.name,
+                      );
+                      if (context.mounted) PomeloToast.show(context, msg);
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                for (var idx = 0; idx < visibleProfiles.length; idx++) ...[
+                  () {
+                    final profile = visibleProfiles[idx];
+                    final isActiveProfile = profile.id == activeProfileId;
+                    final nodes = resolveProfileNodes(profile.id);
+                    var filtered = query.isEmpty
+                        ? List<ProxyNode>.from(nodes)
+                        : nodes
+                              .where(
+                                (n) =>
+                                    n.name.toLowerCase().contains(query) ||
+                                    n.shortProtocolTag.toLowerCase().contains(
+                                      query,
+                                    ) ||
+                                    _inferRegionCode(n.name)
+                                            ?.toLowerCase()
+                                            .contains(query) ==
+                                        true,
+                              )
+                              .toList();
+
+                    if (_hideTimeout) {
+                      filtered = filtered.where((n) {
+                        if (isActiveProfile && n.name == activeNodeName) {
+                          return true;
+                        }
+                        final d = n.latestDelay;
+                        return d == null || d > 0;
+                      }).toList();
+                    }
+
+                    if (_sortByLatency) {
+                      int rank(ProxyNode n) {
+                        final d = n.latestDelay;
+                        if (d != null && d > 0) return d;
+                        if (d == null) return 1000000;
+                        return 2000000;
+                      }
+
+                      filtered.sort((a, b) => rank(a).compareTo(rank(b)));
+                    }
+
+                    if (query.isNotEmpty && filtered.isEmpty) {
+                      return const SizedBox.shrink();
+                    }
+
+                    final isTestingProfile =
+                        nodes.isNotEmpty &&
+                        nodes.any(
+                          (n) => runtime.testingNodes.contains(
+                            '${profile.id}::${n.name}',
+                          ),
                         );
-                      },
-                    ),
-                    const SizedBox(width: 6),
-                    _SmallHeaderIcon(
-                      icon: Icons.sort_rounded,
-                      active: _sortByLatency,
-                      onTap: () {
-                        setState(() => _sortByLatency = !_sortByLatency);
-                        PomeloToast.show(
-                          context,
-                          _sortByLatency ? s.sortByLatencyOn : s.sortByDefault,
-                        );
-                      },
-                    ),
-                    const SizedBox(width: 6),
-                    _SmallHeaderIcon(
-                      icon: _showSearch
-                          ? Icons.search_off_rounded
-                          : Icons.search_rounded,
-                      active: _showSearch || _searchQuery.isNotEmpty,
-                      onTap: () {
-                        setState(() {
-                          _showSearch = !_showSearch;
-                          if (!_showSearch) _searchQuery = '';
-                        });
-                      },
-                    ),
-                    const SizedBox(width: 8),
-                    PomeloPillButton(
-                      label: s.testAll,
-                      onTap: profiles.isEmpty
+
+                    return _GroupedNodeCard(
+                      profileId: profile.id,
+                      profileName: profile.name,
+                      nodes: filtered,
+                      totalCount: nodes.length,
+                      testingNodes: runtime.testingNodes,
+                      activeNodeName: isActiveProfile ? activeNodeName : null,
+                      isActiveProfile: isActiveProfile,
+                      isTestingProfile: isTestingProfile,
+                      hideTimeoutActive: _hideTimeout,
+                      strings: s,
+                      onTestProfile: nodes.isEmpty
                           ? null
                           : () async {
-                              PomeloToast.show(context, s.testingAllToast);
+                              PomeloToast.show(
+                                context,
+                                s.testingProfileToast(profile.name),
+                              );
                               final msg = await controller
-                                  .testAllProfilesConnectivity();
+                                  .testProfileConnectivity(profile.id);
                               if (context.mounted) {
                                 PomeloToast.show(context, msg);
                               }
                             },
-                    ),
-                  ],
-                ),
+                      onSelectNode: (nodeName) async {
+                        final msg = await controller.selectSubscriptionNode(
+                          profile.id,
+                          nodeName,
+                        );
+                        if (context.mounted) PomeloToast.show(context, msg);
+                      },
+                    );
+                  }(),
+                  if (idx < visibleProfiles.length - 1)
+                    const SizedBox(height: 16),
+                ],
               ],
             ),
           ),
-        ),
-
-        if (_showSearch)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
-            child: TextField(
-              autofocus: true,
-              onChanged: (v) => setState(() => _searchQuery = v.trim()),
-              style: TextStyle(fontSize: 13, color: c.textPrimary),
-              decoration: InputDecoration(
-                hintText: s.searchNodesHint,
-                hintStyle: TextStyle(fontSize: 13, color: c.textMuted),
-                prefixIcon: Icon(
-                  Icons.search_rounded,
-                  size: 18,
-                  color: c.textMuted,
-                ),
-                filled: true,
-                fillColor: c.bgCard,
-                contentPadding: const EdgeInsets.symmetric(vertical: 9),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide(color: c.borderSubtle),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide(color: c.accentPrimary, width: 1.4),
-                ),
-              ),
-            ),
-          ),
-
-        if (profiles.isEmpty)
-          Expanded(
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    s.noGroupsEmpty,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: c.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  PomeloPillButton(
-                    label: s.goImportProfile,
-                    onTap: () => ref.read(activeTabProvider.notifier).state = 2,
-                  ),
-                ],
-              ),
-            ),
-          )
-        else
-          Expanded(
-            child: ListView.separated(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: EdgeInsets.fromLTRB(
-                18,
-                2,
-                18,
-                112 + MediaQuery.viewInsetsOf(context).bottom,
-              ),
-              itemCount: profiles.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 12),
-              itemBuilder: (context, index) {
-                final profile = profiles[index];
-                final isActiveProfile = profile.id == activeProfileId;
-
-                var rawNodes =
-                    runtime.profileNodes[profile.id] ?? const <ProxyNode>[];
-                if (isActiveProfile && rawNodes.isEmpty) {
-                  rawNodes = runtime.proxies.values
-                      .where(PomeloController.isRealLeafNode)
-                      .toList();
-                }
-
-                final nodes = rawNodes.map((node) {
-                  if (isActiveProfile) {
-                    final live = runtime.proxies[node.name];
-                    if (live != null && live.history.isNotEmpty) {
-                      return node.copyWith(history: live.history);
-                    }
-                  }
-                  return node;
-                }).toList();
-
-                var visibleNodes = query.isEmpty
-                    ? List<ProxyNode>.from(nodes)
-                    : nodes
-                          .where((n) => n.name.toLowerCase().contains(query))
-                          .toList();
-
-                if (_hideTimeout) {
-                  visibleNodes = visibleNodes.where((n) {
-                    if (isActiveProfile && n.name == activeNodeName) {
-                      return true;
-                    }
-                    final d = n.latestDelay;
-                    return d == null || d > 0;
-                  }).toList();
-                }
-
-                if (_sortByLatency) {
-                  int latencyRank(ProxyNode n) {
-                    final d = n.latestDelay;
-                    if (d != null && d > 0) return d;
-                    if (d == null) return 1000000;
-                    return 2000000;
-                  }
-
-                  visibleNodes.sort(
-                    (a, b) => latencyRank(a).compareTo(latencyRank(b)),
-                  );
-                }
-
-                // When searching, hide subscriptions with zero matches and auto-expand matching ones
-                if (query.isNotEmpty && visibleNodes.isEmpty) {
-                  return const SizedBox.shrink();
-                }
-
-                final isExpanded =
-                    query.isNotEmpty ||
-                    _expandedProfileIds.contains(profile.id);
-                final selectedDelay = isActiveProfile && activeNodeName != null
-                    ? nodes
-                          .where((n) => n.name == activeNodeName)
-                          .firstOrNull
-                          ?.latestDelay
-                    : null;
-                final isTestingProfile =
-                    nodes.isNotEmpty &&
-                    nodes.any(
-                      (n) => runtime.testingNodes.contains(
-                        '${profile.id}::${n.name}',
-                      ),
-                    );
-
-                return _SubscriptionNodesCard(
-                  profileId: profile.id,
-                  profileName: profile.name,
-                  nodes: visibleNodes,
-                  totalCount: nodes.length,
-                  testingNodes: runtime.testingNodes,
-                  activeNodeName: isActiveProfile ? activeNodeName : null,
-                  activeNodeDelay: selectedDelay,
-                  isExpanded: isExpanded,
-                  isActiveProfile: isActiveProfile,
-                  isTestingProfile: isTestingProfile,
-                  hideTimeoutActive: _hideTimeout,
-                  strings: s,
-                  onToggleExpand: () {
-                    setState(() {
-                      if (!_expandedProfileIds.remove(profile.id)) {
-                        _expandedProfileIds.add(profile.id);
-                      }
-                    });
-                  },
-                  onTestProfile: nodes.isEmpty
-                      ? null
-                      : () async {
-                          PomeloToast.show(
-                            context,
-                            s.testingProfileToast(profile.name),
-                          );
-                          final msg = await controller.testProfileConnectivity(
-                            profile.id,
-                          );
-                          if (context.mounted) PomeloToast.show(context, msg);
-                        },
-                  onSelectNode: (nodeName) async {
-                    final msg = await controller.selectSubscriptionNode(
-                      profile.id,
-                      nodeName,
-                    );
-                    if (context.mounted) PomeloToast.show(context, msg);
-                  },
-                );
-              },
-            ),
-          ),
+        ],
       ],
     );
   }
 }
 
-class _SubscriptionNodesCard extends StatelessWidget {
-  const _SubscriptionNodesCard({
-    required this.profileId,
-    required this.profileName,
-    required this.nodes,
-    required this.totalCount,
-    required this.testingNodes,
-    required this.activeNodeName,
-    required this.activeNodeDelay,
-    required this.isExpanded,
-    required this.isActiveProfile,
-    required this.isTestingProfile,
-    required this.hideTimeoutActive,
-    required this.strings,
-    required this.onToggleExpand,
-    required this.onTestProfile,
-    required this.onSelectNode,
+class _FilterChipPill extends StatelessWidget {
+  const _FilterChipPill({
+    this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
   });
 
-  final String profileId;
-  final String profileName;
-  final List<ProxyNode> nodes;
-  final int totalCount;
-  final Set<String> testingNodes;
-  final String? activeNodeName;
-  final int? activeNodeDelay;
-  final bool isExpanded;
-  final bool isActiveProfile;
-  final bool isTestingProfile;
-  final bool hideTimeoutActive;
-  final AppStrings strings;
-  final VoidCallback onToggleExpand;
-  final VoidCallback? onTestProfile;
-  final ValueChanged<String> onSelectNode;
+  final IconData? icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = context.pomelo;
-    final showActiveRow = isActiveProfile && activeNodeName != null;
+    final bg = selected
+        ? (c.isDark ? c.textPrimary : const Color(0xFF171923))
+        : c.bgCard;
+    final fg = selected
+        ? (c.isDark ? const Color(0xFF0F1115) : Colors.white)
+        : c.textSecondary;
 
-    final radius = BorderRadius.circular(12);
-    final hasAccentBorder = isActiveProfile;
-    final activeBorderColor = isExpanded
-        ? c.accentPrimary.withValues(alpha: 0.48)
-        : c.accentMint.withValues(alpha: 0.45);
-
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 220),
-      decoration: BoxDecoration(
-        color: c.bgCard,
-        borderRadius: radius,
-        boxShadow: const <BoxShadow>[],
-      ),
-      child: CustomPaint(
-        foregroundPainter: SpecularGlassBorderPainter(
-          borderRadius: radius,
-          topColor: hasAccentBorder ? activeBorderColor : c.glassBorderTop,
-          midColor: hasAccentBorder ? activeBorderColor : c.borderSubtle,
-          bottomColor: hasAccentBorder ? activeBorderColor : c.borderSubtle,
-          strokeWidth: 0.95,
-        ),
-        child: ClipRRect(
-          borderRadius: radius,
-          child: Column(
-            children: [
-              // Card Header
-              Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: onToggleExpand,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 13, 12, 13),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      profileName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
-                                        color: c.textPrimary,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: c.bgCardSoft,
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Text(
-                                      '$totalCount',
-                                      strutStyle: const StrutStyle(
-                                        fontSize: 10,
-                                        height: 1.15,
-                                        forceStrutHeight: true,
-                                        leadingDistribution:
-                                            TextLeadingDistribution.even,
-                                      ),
-                                      textHeightBehavior:
-                                          const TextHeightBehavior(
-                                            applyHeightToFirstAscent: false,
-                                            applyHeightToLastDescent: false,
-                                            leadingDistribution:
-                                                TextLeadingDistribution.even,
-                                          ),
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        height: 1.15,
-                                        leadingDistribution:
-                                            TextLeadingDistribution.even,
-                                        fontWeight: FontWeight.w700,
-                                        color: c.textMuted,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            if (onTestProfile != null) ...[
-                              GestureDetector(
-                                onTap: isTestingProfile ? null : onTestProfile,
-                                child: Container(
-                                  width: 26,
-                                  height: 26,
-                                  decoration: BoxDecoration(
-                                    color: c.bgCardSoft,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: isTestingProfile
-                                      ? SizedBox(
-                                          width: 12,
-                                          height: 12,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 1.8,
-                                            color: c.accentPrimaryText,
-                                          ),
-                                        )
-                                      : Icon(
-                                          Icons.speed_rounded,
-                                          size: 14,
-                                          color: c.textSecondary,
-                                        ),
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                            ],
-                            AnimatedRotation(
-                              turns: isExpanded ? 0.5 : 0.0,
-                              duration: const Duration(milliseconds: 220),
-                              curve: Curves.easeOutCubic,
-                              child: Icon(
-                                Icons.keyboard_arrow_down_rounded,
-                                size: 22,
-                                color: c.textMuted,
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (showActiveRow) ...[
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 7,
-                                        vertical: 3,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: c.accentMint.withValues(
-                                          alpha: 0.14,
-                                        ),
-                                        borderRadius: BorderRadius.circular(
-                                          999,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        strings.activeInUseBadge,
-                                        strutStyle: const StrutStyle(
-                                          fontSize: 10,
-                                          height: 1.15,
-                                          forceStrutHeight: true,
-                                          leadingDistribution:
-                                              TextLeadingDistribution.even,
-                                        ),
-                                        textHeightBehavior:
-                                            const TextHeightBehavior(
-                                              applyHeightToFirstAscent: false,
-                                              applyHeightToLastDescent: false,
-                                              leadingDistribution:
-                                                  TextLeadingDistribution.even,
-                                            ),
-                                        style: TextStyle(
-                                          fontSize: 10,
-                                          height: 1.15,
-                                          leadingDistribution:
-                                              TextLeadingDistribution.even,
-                                          fontWeight: FontWeight.w700,
-                                          color: c.accentMintDark,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Flexible(
-                                      child: Text(
-                                        activeNodeName!,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: c.accentPrimaryText,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (activeNodeDelay != null) ...[
-                                const SizedBox(width: 6),
-                                LatencyPill(
-                                  delayMs: activeNodeDelay,
-                                  isEn: strings.isEn,
-                                ),
-                              ],
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
+    return Material(
+      color: bg,
+      borderRadius: BorderRadius.circular(999),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 13),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            border: selected
+                ? null
+                : Border.all(
+                    color: c.isDark ? c.borderSubtle : const Color(0xFFE7E9F0),
+                    width: 0.9,
                   ),
-                ),
-              ),
-
-              // Expandable 2-column node grid
-              AnimatedCrossFade(
-                duration: const Duration(milliseconds: 240),
-                sizeCurve: Curves.easeOutCubic,
-                crossFadeState: isExpanded
-                    ? CrossFadeState.showSecond
-                    : CrossFadeState.showFirst,
-                firstChild: const SizedBox(width: double.infinity, height: 0),
-                secondChild: Column(
-                  children: [
-                    Divider(height: 1, thickness: 0.7, color: c.separator),
-                    if (nodes.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 18,
-                        ),
-                        child: Center(
-                          child: Text(
-                            totalCount > 0 && hideTimeoutActive
-                                ? strings.noMatchingNodes
-                                : strings.providerNodesPending,
-                            style: TextStyle(fontSize: 12, color: c.textMuted),
-                          ),
-                        ),
-                      )
-                    else
-                      Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: GridView.builder(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 2,
-                                mainAxisSpacing: 9,
-                                crossAxisSpacing: 9,
-                                childAspectRatio: 1.62,
-                              ),
-                          itemCount: nodes.length,
-                          itemBuilder: (context, i) {
-                            final node = nodes[i];
-                            final isSelected =
-                                isActiveProfile && node.name == activeNodeName;
-                            final isTesting = testingNodes.contains(
-                              '$profileId::${node.name}',
-                            );
-                            final parts = node.name.split('·');
-                            final title = parts.first.trim();
-                            final subtitle = parts.length > 1
-                                ? parts.sublist(1).join('·').trim()
-                                : node.type;
-
-                            return _NodeItemTile(
-                              title: title,
-                              subtitle: subtitle,
-                              protocolTag: node.shortProtocolTag,
-                              delayMs: node.latestDelay,
-                              isSelected: isSelected,
-                              isTesting: isTesting,
-                              strings: strings,
-                              onTap: () => onSelectNode(node.name),
-                            );
-                          },
-                        ),
-                      ),
-                  ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 14, color: fg),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: fg,
                 ),
               ),
             ],
@@ -652,69 +495,112 @@ class _SubscriptionNodesCard extends StatelessWidget {
   }
 }
 
-class _NodeItemTile extends StatelessWidget {
-  const _NodeItemTile({
-    required this.title,
-    required this.subtitle,
-    required this.protocolTag,
-    required this.delayMs,
-    required this.isSelected,
+class _ActiveSpotlightCard extends StatelessWidget {
+  const _ActiveSpotlightCard({
+    required this.node,
+    required this.profileName,
+    required this.isConnected,
     required this.isTesting,
-    required this.strings,
-    required this.onTap,
+    required this.isEn,
+    required this.onTest,
   });
 
-  final String title;
-  final String subtitle;
-  final String protocolTag;
-  final int? delayMs;
-  final bool isSelected;
+  final ProxyNode node;
+  final String profileName;
+  final bool isConnected;
   final bool isTesting;
-  final AppStrings strings;
-  final VoidCallback onTap;
+  final bool isEn;
+  final VoidCallback onTest;
 
   @override
   Widget build(BuildContext context) {
     final c = context.pomelo;
+    final parts = node.name.split('·');
+    final title = parts.first.trim();
+    final region = _inferRegionCode(node.name);
+    final accent = isConnected ? c.accentMint : c.accentPrimary;
 
-    Color pingColor = c.accentMintDark;
-    String pingText = delayMs != null ? '$delayMs ms' : '-- ms';
-    if (isTesting) {
-      pingColor = c.textMuted;
-      pingText = strings.testing;
-    } else if (delayMs != null && delayMs! < 0) {
-      pingColor = c.accentCoral;
-      pingText = strings.timeout;
-    } else if (delayMs != null && delayMs! > 120) {
-      pingColor = c.accentYellowText;
-    } else if (delayMs == null) {
-      pingColor = c.textMuted;
-    }
-
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
-      decoration: BoxDecoration(
-        color: isSelected ? c.accentPrimaryBg : c.bgCardSoft,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: isSelected ? c.accentPrimary : c.borderSubtle,
-          width: isSelected ? 1.4 : 0.7,
-        ),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(10),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(10),
-          child: Padding(
-            padding: const EdgeInsets.all(11),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Column(
+    return PomeloCard(
+      borderRadius: 22,
+      padding: const EdgeInsets.fromLTRB(16, 13, 14, 14),
+      borderColor: accent.withValues(alpha: isConnected ? 0.36 : 0.25),
+      borderWidth: 1.2,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(
+                  color: accent,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                isEn ? 'Current Route' : '当前线路',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: isConnected ? c.accentMintDark : c.accentPrimaryText,
+                ),
+              ),
+              const SizedBox(width: 8),
+              ProtoTag(tag: node.shortProtocolTag),
+              const Spacer(),
+              GestureDetector(
+                onTap: isTesting ? null : onTest,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.bgCardSoft,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isTesting)
+                        SizedBox(
+                          width: 11,
+                          height: 11,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 1.7,
+                            color: c.accentPrimary,
+                          ),
+                        )
+                      else
+                        Icon(
+                          Icons.speed_rounded,
+                          size: 13,
+                          color: c.textSecondary,
+                        ),
+                      const SizedBox(width: 4),
+                      Text(
+                        isEn ? 'Ping' : '测速',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: c.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              _RegionBadge(code: region, highlighted: true),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
@@ -722,65 +608,323 @@ class _NodeItemTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 16,
                         fontWeight: FontWeight.w700,
                         color: c.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      subtitle,
+                      profileName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 10.5, color: c.textSecondary),
+                      style: TextStyle(fontSize: 12, color: c.textSecondary),
                     ),
                   ],
                 ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              ),
+              const SizedBox(width: 10),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  _SignalBars(delayMs: node.latestDelay, testing: isTesting),
+                  const SizedBox(height: 4),
+                  Text(
+                    _formatDelayCompact(node.latestDelay, isTesting, isEn),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: _delayColor(c, node.latestDelay, isTesting),
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GroupedNodeCard extends StatelessWidget {
+  const _GroupedNodeCard({
+    required this.profileId,
+    required this.profileName,
+    required this.nodes,
+    required this.totalCount,
+    required this.testingNodes,
+    required this.activeNodeName,
+    required this.isActiveProfile,
+    required this.isTestingProfile,
+    required this.hideTimeoutActive,
+    required this.strings,
+    required this.onTestProfile,
+    required this.onSelectNode,
+  });
+
+  final String profileId;
+  final String profileName;
+  final List<ProxyNode> nodes;
+  final int totalCount;
+  final Set<String> testingNodes;
+  final String? activeNodeName;
+  final bool isActiveProfile;
+  final bool isTestingProfile;
+  final bool hideTimeoutActive;
+  final AppStrings strings;
+  final VoidCallback? onTestProfile;
+  final ValueChanged<String> onSelectNode;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pomelo;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 2, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Row(
                   children: [
-                    ProtoTag(tag: protocolTag),
+                    Flexible(
+                      child: Text(
+                        profileName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: c.textSecondary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '$totalCount',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: c.textMuted,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (onTestProfile != null)
+                GestureDetector(
+                  onTap: isTestingProfile ? null : onTestProfile,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    child: isTestingProfile
+                        ? SizedBox(
+                            width: 13,
+                            height: 13,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 1.7,
+                              color: c.accentPrimary,
+                            ),
+                          )
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.speed_rounded,
+                                size: 14,
+                                color: c.accentPrimaryText,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                strings.isEn ? 'Test' : '测速',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: c.accentPrimaryText,
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        PomeloCard(
+          borderRadius: 22,
+          padding: EdgeInsets.zero,
+          child: nodes.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 22,
+                  ),
+                  child: Center(
+                    child: Text(
+                      totalCount > 0 && hideTimeoutActive
+                          ? strings.noMatchingNodes
+                          : strings.providerNodesPending,
+                      style: TextStyle(fontSize: 12.5, color: c.textMuted),
+                    ),
+                  ),
+                )
+              : Column(
+                  children: [
+                    for (var i = 0; i < nodes.length; i++) ...[
+                      () {
+                        final node = nodes[i];
+                        final isSelected =
+                            isActiveProfile && node.name == activeNodeName;
+                        final isTesting = testingNodes.contains(
+                          '$profileId::${node.name}',
+                        );
+                        final parts = node.name.split('·');
+                        final title = parts.first.trim();
+                        final subtitle = parts.length > 1
+                            ? parts.sublist(1).join('·').trim()
+                            : null;
+
+                        return _NodeListRow(
+                          title: title,
+                          subtitle: subtitle,
+                          regionCode: _inferRegionCode(node.name),
+                          protocolTag: node.shortProtocolTag,
+                          delayMs: node.latestDelay,
+                          isSelected: isSelected,
+                          isTesting: isTesting,
+                          isEn: strings.isEn,
+                          onTap: () => onSelectNode(node.name),
+                        );
+                      }(),
+                      if (i < nodes.length - 1)
+                        Divider(
+                          height: 1,
+                          thickness: 0.75,
+                          indent: 66,
+                          endIndent: 16,
+                          color: c.separator,
+                        ),
+                    ],
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _NodeListRow extends StatelessWidget {
+  const _NodeListRow({
+    required this.title,
+    required this.subtitle,
+    required this.regionCode,
+    required this.protocolTag,
+    required this.delayMs,
+    required this.isSelected,
+    required this.isTesting,
+    required this.isEn,
+    required this.onTap,
+  });
+
+  final String title;
+  final String? subtitle;
+  final String? regionCode;
+  final String protocolTag;
+  final int? delayMs;
+  final bool isSelected;
+  final bool isTesting;
+  final bool isEn;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pomelo;
+    return Material(
+      color: isSelected
+          ? c.accentPrimaryBg.withValues(alpha: c.isDark ? 0.55 : 0.65)
+          : Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              _RegionBadge(code: regionCode, highlighted: isSelected),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: isSelected
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                        color: c.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
                     Row(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: pingColor,
+                        ProtoTag(tag: protocolTag),
+                        if (subtitle != null && subtitle!.isNotEmpty) ...[
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              subtitle!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: c.textSecondary,
+                              ),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          pingText,
-                          strutStyle: const StrutStyle(
-                            fontSize: 11,
-                            height: 1.15,
-                            forceStrutHeight: true,
-                            leadingDistribution: TextLeadingDistribution.even,
-                          ),
-                          textHeightBehavior: const TextHeightBehavior(
-                            applyHeightToFirstAscent: false,
-                            applyHeightToLastDescent: false,
-                            leadingDistribution: TextLeadingDistribution.even,
-                          ),
-                          style: TextStyle(
-                            fontSize: 11,
-                            height: 1.15,
-                            leadingDistribution: TextLeadingDistribution.even,
-                            fontWeight: FontWeight.w700,
-                            color: pingColor,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
+                        ],
                       ],
                     ),
                   ],
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 10),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  _SignalBars(delayMs: delayMs, testing: isTesting),
+                  const SizedBox(height: 3),
+                  Text(
+                    _formatDelayCompact(delayMs, isTesting, isEn),
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: _delayColor(c, delayMs, isTesting),
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 10),
+              Icon(
+                isSelected
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                size: 20,
+                color: isSelected
+                    ? c.accentPrimary
+                    : c.textMuted.withValues(alpha: 0.45),
+              ),
+            ],
           ),
         ),
       ),
@@ -788,42 +932,123 @@ class _NodeItemTile extends StatelessWidget {
   }
 }
 
-class _SmallHeaderIcon extends StatelessWidget {
-  const _SmallHeaderIcon({
-    required this.icon,
-    required this.active,
-    required this.onTap,
-  });
+class _RegionBadge extends StatelessWidget {
+  const _RegionBadge({required this.code, required this.highlighted});
 
-  final IconData icon;
-  final bool active;
-  final VoidCallback onTap;
+  final String? code;
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
     final c = context.pomelo;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 30,
-        height: 30,
-        decoration: BoxDecoration(
-          color: active ? c.accentPrimaryBg : c.bgCardSoft,
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: active
-                ? c.accentPrimary.withValues(alpha: 0.25)
-                : Colors.transparent,
-            width: 0.8,
-          ),
-        ),
-        alignment: Alignment.center,
-        child: Icon(
-          icon,
-          size: 16,
-          color: active ? c.accentPrimaryText : c.textSecondary,
-        ),
+    return Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        color: highlighted ? c.accentPrimary : c.bgCardSoft,
+        borderRadius: BorderRadius.circular(12),
       ),
+      alignment: Alignment.center,
+      child: code != null
+          ? Text(
+              code!,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.3,
+                color: highlighted ? Colors.white : c.textPrimary,
+              ),
+            )
+          : Icon(
+              Icons.public_rounded,
+              size: 18,
+              color: highlighted ? Colors.white : c.textSecondary,
+            ),
     );
   }
+}
+
+class _SignalBars extends StatelessWidget {
+  const _SignalBars({required this.delayMs, required this.testing});
+
+  final int? delayMs;
+  final bool testing;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pomelo;
+    final activeColor = _delayColor(c, delayMs, testing);
+    final int activeBars;
+    if (testing || delayMs == null || delayMs! < 0) {
+      activeBars = 0;
+    } else if (delayMs! <= 80) {
+      activeBars = 4;
+    } else if (delayMs! <= 150) {
+      activeBars = 3;
+    } else if (delayMs! <= 300) {
+      activeBars = 2;
+    } else {
+      activeBars = 1;
+    }
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        for (var i = 0; i < 4; i++) ...[
+          Container(
+            width: 3,
+            height: 5.0 + i * 2.5,
+            decoration: BoxDecoration(
+              color: i < activeBars
+                  ? activeColor
+                  : c.textMuted.withValues(alpha: 0.25),
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+          if (i < 3) const SizedBox(width: 2),
+        ],
+      ],
+    );
+  }
+}
+
+Color _delayColor(PomeloColors c, int? delayMs, bool testing) {
+  if (testing || delayMs == null) return c.textMuted;
+  if (delayMs < 0) return c.accentCoral;
+  if (delayMs > 120) return c.accentYellowText;
+  return c.accentMintDark;
+}
+
+String _formatDelayCompact(int? delayMs, bool testing, bool isEn) {
+  if (testing) return isEn ? '...' : '测速';
+  if (delayMs == null) return '--';
+  if (delayMs < 0) return isEn ? 'Timeout' : '超时';
+  return '$delayMs ms';
+}
+
+String? _inferRegionCode(String name) {
+  final upper = name.toUpperCase();
+  const patterns = <(List<String>, String)>[
+    (['香港', 'HONG KONG', '🇭🇰', ' HK', 'HK-', 'HK_'], 'HK'),
+    (['日本', '东京', '大阪', 'JAPAN', 'TOKYO', 'OSAKA', '🇯🇵', ' JP', 'JP-', 'JP_'], 'JP'),
+    (['新加坡', '狮城', 'SINGAPORE', '🇸🇬', ' SG', 'SG-', 'SG_'], 'SG'),
+    (['台湾', '台北', 'TAIWAN', 'TAIPEI', '🇹🇼', ' TW', 'TW-', 'TW_'], 'TW'),
+    (['美国', '洛杉矶', '硅谷', '西雅图', 'UNITED STATES', 'USA', 'US ', 'US-', 'US_', '🇺🇸'], 'US'),
+    (['韩国', '首尔', 'KOREA', 'SEOUL', '🇰🇷', ' KR', 'KR-', 'KR_'], 'KR'),
+    (['英国', '伦敦', 'UNITED KINGDOM', 'LONDON', '🇬🇧', ' UK', 'UK-', 'UK_'], 'UK'),
+    (['德国', '法兰克福', 'GERMANY', 'FRANKFURT', '🇩🇪', ' DE', 'DE-', 'DE_'], 'DE'),
+    (['法国', '巴黎', 'FRANCE', 'PARIS', '🇫🇷', ' FR', 'FR-', 'FR_'], 'FR'),
+    (['荷兰', '阿姆斯特丹', 'NETHERLANDS', '🇳🇱', ' NL', 'NL-', 'NL_'], 'NL'),
+    (['加拿大', '多伦多', 'CANADA', '🇨🇦', ' CA', 'CA-', 'CA_'], 'CA'),
+    (['澳大利亚', '澳洲', '悉尼', 'AUSTRALIA', 'SYDNEY', '🇦🇺', ' AU', 'AU-', 'AU_'], 'AU'),
+    (['俄罗斯', 'RUSSIA', '🇷🇺', ' RU', 'RU-'], 'RU'),
+    (['印度', 'INDIA', '🇮🇳', ' IN', 'IN-'], 'IN'),
+  ];
+  for (final (keys, code) in patterns) {
+    for (final k in keys) {
+      if (upper.contains(k)) return code;
+    }
+  }
+  return null;
 }

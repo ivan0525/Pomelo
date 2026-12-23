@@ -14,6 +14,15 @@ import '../widgets/android_ota_dialog.dart';
 import '../widgets/pomelo_widgets.dart';
 import '../widgets/windows_ota_dialog.dart';
 
+void showConnectionsAndLogsSheet(BuildContext context) {
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (sheetCtx) => const _ConnectionsAndLogsSheet(),
+  );
+}
+
 class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key});
 
@@ -23,6 +32,7 @@ class SettingsPage extends ConsumerStatefulWidget {
 
 class _SettingsPageState extends ConsumerState<SettingsPage>
     with WidgetsBindingObserver {
+  int _settingsTab = 0;
   bool? _batteryWhitelisted;
   bool _updatingGeo = false;
   String _appVersionName = '1.0.5';
@@ -103,355 +113,463 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
 
     final localeLabel = switch (settings.locale) {
       AppLocalePreference.system => s.localeSystemLabel,
-      AppLocalePreference.zh => '简体中文 ▾',
-      AppLocalePreference.en => 'English ▾',
+      AppLocalePreference.zh => '简体中文',
+      AppLocalePreference.en => 'English',
     };
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(18, 8, 18, Platform.isWindows ? 28 : 112),
-      children: [
-        SizedBox(
-          height: 44,
-          child: Align(
-            alignment: Alignment.centerLeft,
+    final runtime = ref.watch(pomeloControllerProvider);
+
+    final basicRows = <Widget>[
+      if (Platform.isWindows)
+        _SettingsRow(
+          icon: Icons.public_rounded,
+          iconColor: c.accentPrimary,
+          iconBg: c.accentPrimaryBg,
+          title: s.systemProxyTitle,
+          subtitle: s.systemProxySubtitle,
+          trailing: PomeloSwitch(
+            value: settings.systemProxyEnabled,
+            onChanged: (v) async {
+              await settingsNotifier.setSystemProxyEnabled(v);
+              await ref
+                  .read(pomeloControllerProvider.notifier)
+                  .setSystemProxyLive(v);
+              if (context.mounted) {
+                PomeloToast.show(context, s.systemProxyToggled(v));
+              }
+            },
+          ),
+        ),
+      _SettingsRow(
+        icon: Icons.vpn_lock_rounded,
+        iconColor: c.accentMintDark,
+        iconBg: c.accentMintBg,
+        title: s.tunTitle,
+        subtitle: Platform.isWindows ? s.tunWindowsAdminSubtitle : null,
+        trailing: PomeloSwitch(
+          value: settings.tunEnabled,
+          onChanged: (v) async {
+            if (v && Platform.isWindows) {
+              final elevated = await ref
+                  .read(desktopBridgeProvider)
+                  .isElevated();
+              if (!elevated) {
+                if (context.mounted) {
+                  await _promptAdminElevationForTun(context, s);
+                }
+                return;
+              }
+            }
+            await settingsNotifier.setTunEnabled(v);
+            if (context.mounted) {
+              await _reconnectIfActive(context, s.tunToggled(v));
+            }
+          },
+        ),
+      ),
+      if (Platform.isAndroid)
+        _SettingsRow(
+          icon: Icons.apps_rounded,
+          iconColor: c.accentPrimary,
+          iconBg: c.accentPrimaryBg,
+          title: s.perAppTitle,
+          trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
+          onTap: () => _openPerAppSheet(context),
+        ),
+      _SettingsRow(
+        icon: Icons.lan_outlined,
+        title: s.bypassLanTitle,
+        trailing: PomeloSwitch(
+          value: settings.bypassLan,
+          onChanged: (v) async {
+            await settingsNotifier.setBypassLan(v);
+            if (context.mounted) {
+              await _reconnectIfActive(context, s.bypassLanToggled(v));
+            }
+          },
+        ),
+      ),
+      if (Platform.isWindows) ...[
+        _SettingsRow(
+          icon: Icons.power_settings_new_rounded,
+          title: s.launchAtStartupTitle,
+          subtitle: s.launchAtStartupSubtitle,
+          trailing: PomeloSwitch(
+            value: settings.launchAtStartup,
+            onChanged: (v) async {
+              final ok = await ref
+                  .read(desktopBridgeProvider)
+                  .setLaunchAtStartup(v);
+              if (ok) {
+                await settingsNotifier.setLaunchAtStartup(v);
+              }
+              if (context.mounted) {
+                PomeloToast.show(context, s.launchAtStartupToggled(v));
+              }
+            },
+          ),
+        ),
+        _SettingsRow(
+          icon: Icons.minimize_rounded,
+          title: s.minimizeToTrayTitle,
+          subtitle: s.minimizeToTraySubtitle,
+          trailing: PomeloSwitch(
+            value: settings.minimizeToTray,
+            onChanged: (v) async {
+              await settingsNotifier.setMinimizeToTray(v);
+              await ref.read(desktopBridgeProvider).setMinimizeToTray(v);
+              if (context.mounted) {
+                PomeloToast.show(context, s.minimizeToTrayToggled(v));
+              }
+            },
+          ),
+        ),
+      ],
+      if (Platform.isAndroid)
+        _SettingsRow(
+          icon: Icons.battery_charging_full_rounded,
+          iconColor: _batteryWhitelisted == true
+              ? c.accentMintDark
+              : c.accentYellowText,
+          iconBg: _batteryWhitelisted == true
+              ? c.accentMintBg
+              : c.accentYellowBg,
+          title: s.batteryTitle,
+          trailing: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: _batteryWhitelisted == true
+                  ? c.accentMintBg
+                  : c.accentYellowBg,
+              borderRadius: BorderRadius.circular(999),
+            ),
             child: Text(
-              s.settingsTitle,
+              _batteryWhitelisted == true
+                  ? s.batteryWhitelistedBadge
+                  : s.batteryEnableBadge,
               style: TextStyle(
-                fontSize: 22,
+                fontSize: 11,
                 fontWeight: FontWeight.w700,
-                letterSpacing: -0.3,
-                color: c.textPrimary,
+                color: _batteryWhitelisted == true
+                    ? c.accentMintDark
+                    : c.accentYellowText,
               ),
             ),
           ),
+          onTap: () async {
+            if (_batteryWhitelisted == true) {
+              PomeloToast.show(context, s.batteryAlreadyWhitelisted);
+              return;
+            }
+            await ref
+                .read(vpnBridgeProvider)
+                .requestIgnoreBatteryOptimizations();
+            await _checkBatteryStatus();
+          },
         ),
+      _SettingsRow(
+        icon: Icons.shield_outlined,
+        iconColor: settings.adBlock.enabled ? c.accentMintDark : null,
+        iconBg: settings.adBlock.enabled ? c.accentMintBg : null,
+        title: s.adBlockTitle,
+        subtitle: settings.adBlock.enabled
+            ? s.adBlockSubtitleOn(
+                s.adBlockPresetLabel(settings.adBlock.preset),
+                settings.adBlock.allowlist.length,
+              )
+            : s.adBlockSubtitleOff,
+        trailing: isAdBlockBusy
+            ? SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: c.accentPrimary,
+                ),
+              )
+            : PomeloSwitch(
+                value: settings.adBlock.enabled,
+                onChanged: (v) async {
+                  final msg = await ref
+                      .read(pomeloControllerProvider.notifier)
+                      .toggleAdBlock(v);
+                  if (context.mounted) PomeloToast.show(context, msg);
+                },
+              ),
+      ),
+      if (settings.adBlock.enabled) ...[
+        _SettingsRow(
+          icon: Icons.tune_rounded,
+          title: s.adBlockPresetTitle,
+          trailing: SizedBox(
+            width: 148,
+            child: PomeloSegmentedControl<AdBlockPreset>(
+              height: 34,
+              compact: true,
+              segments: [
+                for (final preset in AdBlockPreset.values)
+                  (preset, s.adBlockPresetLabel(preset)),
+              ],
+              selected: settings.adBlock.preset,
+              onChanged: (preset) async {
+                if (isAdBlockBusy) return;
+                final msg = await ref
+                    .read(pomeloControllerProvider.notifier)
+                    .changeAdBlockPreset(preset);
+                if (context.mounted) PomeloToast.show(context, msg);
+              },
+            ),
+          ),
+        ),
+        _SettingsRow(
+          icon: Icons.checklist_rounded,
+          title: s.adBlockAllowlistTitle,
+          subtitle: s.adBlockAllowlistSubtitle(
+            settings.adBlock.allowlist.length,
+          ),
+          trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
+          onTap: () => _openAdBlockAllowlistSheet(context),
+        ),
+      ],
+      _SettingsRow(
+        icon: Icons.palette_outlined,
+        iconColor: c.accentPrimary,
+        iconBg: c.accentPrimaryBg,
+        title: s.themeRowTitle,
+        trailing: PomeloPillButton(
+          label: themeLabel,
+          trailingIcon: Icons.keyboard_arrow_down_rounded,
+          padding: const EdgeInsets.fromLTRB(14, 7, 10, 7),
+          onTap: () => _openThemePickerSheet(context, settings.theme, s),
+        ),
+        onTap: () => _openThemePickerSheet(context, settings.theme, s),
+      ),
+      _SettingsRow(
+        icon: Icons.translate_rounded,
+        title: s.languageTitle,
+        trailing: PomeloPillButton(
+          label: localeLabel,
+          trailingIcon: Icons.keyboard_arrow_down_rounded,
+          padding: const EdgeInsets.fromLTRB(14, 7, 10, 7),
+          onTap: () => _openLanguagePickerSheet(context, settings.locale, s),
+        ),
+        onTap: () => _openLanguagePickerSheet(context, settings.locale, s),
+      ),
+    ];
 
-        const SizedBox(height: 10),
-        _SettingsCardGroup(
-          children: [
-            if (Platform.isWindows)
-              _SettingsRow(
-                title: s.systemProxyTitle,
-                subtitle: s.systemProxySubtitle,
-                trailing: PomeloSwitch(
-                  value: settings.systemProxyEnabled,
-                  onChanged: (v) async {
-                    await settingsNotifier.setSystemProxyEnabled(v);
-                    await ref
-                        .read(pomeloControllerProvider.notifier)
-                        .setSystemProxyLive(v);
-                    if (context.mounted) {
-                      PomeloToast.show(context, s.systemProxyToggled(v));
-                    }
-                  },
+    final advancedRows = <Widget>[
+      _SettingsRow(
+        icon: Icons.insights_rounded,
+        iconColor: c.accentPrimary,
+        iconBg: c.accentPrimaryBg,
+        title: s.connLogsTitle,
+        trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
+        onTap: () => _openConnectionsAndLogsSheet(context),
+      ),
+      _SettingsRow(
+        icon: Icons.rule_rounded,
+        iconColor: c.accentPrimary,
+        iconBg: c.accentPrimaryBg,
+        title: s.rulesProvidersTitle,
+        trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
+        onTap: () => _openRulesAndProvidersSheet(context),
+      ),
+      _SettingsRow(
+        icon: Icons.memory_rounded,
+        title: s.advancedOverrides,
+        trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
+        onTap: () => _openAdvancedOverridesSheet(context),
+      ),
+      _SettingsRow(
+        icon: Icons.link_off_rounded,
+        title: s.closeOldConnTitle,
+        trailing: PomeloSwitch(
+          value: settings.closeConnectionsOnSwitch,
+          onChanged: (v) async {
+            await settingsNotifier.setCloseConnectionsOnSwitch(v);
+            if (context.mounted) {
+              PomeloToast.show(context, s.closeOldConnToggled(v));
+            }
+          },
+        ),
+      ),
+      _SettingsRow(
+        icon: Icons.autorenew_rounded,
+        title: s.geoAutoUpdateTitle,
+        trailing: PomeloSwitch(
+          value: settings.geoAutoUpdate,
+          onChanged: (v) async {
+            await settingsNotifier.setGeoAutoUpdate(v);
+            if (context.mounted) {
+              PomeloToast.show(context, s.geoAutoUpdateToggled(v));
+            }
+          },
+        ),
+      ),
+      _SettingsRow(
+        icon: Icons.sync_rounded,
+        title: s.updateGeoNowTitle,
+        trailing: _updatingGeo
+            ? SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: c.accentPrimary,
                 ),
-              ),
-            _SettingsRow(
-              title: s.tunTitle,
-              subtitle: Platform.isWindows ? s.tunWindowsAdminSubtitle : null,
-              trailing: PomeloSwitch(
-                value: settings.tunEnabled,
-                onChanged: (v) async {
-                  if (v && Platform.isWindows) {
-                    final elevated = await ref
-                        .read(desktopBridgeProvider)
-                        .isElevated();
-                    if (!elevated) {
-                      if (context.mounted) {
-                        await _promptAdminElevationForTun(context, s);
-                      }
-                      return;
-                    }
-                  }
-                  await settingsNotifier.setTunEnabled(v);
-                  if (context.mounted) {
-                    await _reconnectIfActive(context, s.tunToggled(v));
-                  }
-                },
-              ),
+              )
+            : Icon(Icons.chevron_right_rounded, color: c.textMuted),
+        onTap: _updatingGeo
+            ? null
+            : () async {
+                setState(() => _updatingGeo = true);
+                final msg = await ref
+                    .read(pomeloControllerProvider.notifier)
+                    .updateGeoDatabases();
+                if (mounted) setState(() => _updatingGeo = false);
+                if (context.mounted) PomeloToast.show(context, msg);
+              },
+      ),
+      _SettingsRow(
+        icon: Icons.speed_rounded,
+        title: s.delayUrlTitle,
+        trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
+        onTap: () => _openDelayUrlSheet(context, settings.delayTestUrl, s),
+      ),
+      _SettingsRow(
+        icon: Icons.info_outline_rounded,
+        title: s.aboutTitle,
+        trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
+        onTap: () => _openAboutSheet(context),
+      ),
+    ];
+
+    final dnsLabel = settings.dnsEnhancedMode == DnsEnhancedMode.fakeIp
+        ? 'Fake-IP'
+        : 'Redir-Host';
+    final isZh = Localizations.maybeLocaleOf(context)?.languageCode == 'zh';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+          child: Text(
+            s.settingsTitle,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.3,
+              color: c.textPrimary,
             ),
-            if (Platform.isAndroid)
-              _SettingsRow(
-                title: s.perAppTitle,
-                trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
-                onTap: () => _openPerAppSheet(context),
-              ),
-            _SettingsRow(
-              title: s.bypassLanTitle,
-              trailing: PomeloSwitch(
-                value: settings.bypassLan,
-                onChanged: (v) async {
-                  await settingsNotifier.setBypassLan(v);
-                  if (context.mounted) {
-                    await _reconnectIfActive(context, s.bypassLanToggled(v));
-                  }
-                },
-              ),
-            ),
-            if (Platform.isWindows) ...[
-              _SettingsRow(
-                title: s.launchAtStartupTitle,
-                subtitle: s.launchAtStartupSubtitle,
-                trailing: PomeloSwitch(
-                  value: settings.launchAtStartup,
-                  onChanged: (v) async {
-                    final ok = await ref
-                        .read(desktopBridgeProvider)
-                        .setLaunchAtStartup(v);
-                    if (ok) {
-                      await settingsNotifier.setLaunchAtStartup(v);
-                    }
-                    if (context.mounted) {
-                      PomeloToast.show(context, s.launchAtStartupToggled(v));
-                    }
-                  },
-                ),
-              ),
-              _SettingsRow(
-                title: s.minimizeToTrayTitle,
-                subtitle: s.minimizeToTraySubtitle,
-                trailing: PomeloSwitch(
-                  value: settings.minimizeToTray,
-                  onChanged: (v) async {
-                    await settingsNotifier.setMinimizeToTray(v);
-                    await ref.read(desktopBridgeProvider).setMinimizeToTray(v);
-                    if (context.mounted) {
-                      PomeloToast.show(context, s.minimizeToTrayToggled(v));
-                    }
-                  },
-                ),
-              ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: PomeloSegmentedControl<int>(
+            height: 46,
+            segments: [
+              (0, s.settingsTabBasic),
+              (1, s.settingsTabAdvanced),
             ],
-            if (Platform.isAndroid)
-              _SettingsRow(
-                title: s.batteryTitle,
-                trailing: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: _batteryWhitelisted == true
-                        ? c.accentMintBg
-                        : c.accentYellowBg,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    _batteryWhitelisted == true
-                        ? s.batteryWhitelistedBadge
-                        : s.batteryEnableBadge,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: _batteryWhitelisted == true
-                          ? c.accentMintDark
-                          : c.accentYellowText,
-                    ),
-                  ),
-                ),
-                onTap: () async {
-                  if (_batteryWhitelisted == true) {
-                    PomeloToast.show(context, s.batteryAlreadyWhitelisted);
-                    return;
-                  }
-                  await ref
-                      .read(vpnBridgeProvider)
-                      .requestIgnoreBatteryOptimizations();
-                  await _checkBatteryStatus();
-                },
-              ),
-          ],
+            selected: _settingsTab,
+            onChanged: (idx) => setState(() => _settingsTab = idx),
+          ),
         ),
-
-        const SizedBox(height: 14),
-        _SettingsCardGroup(
-          children: [
-            _SettingsRow(
-              title: s.connLogsTitle,
-              trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
-              onTap: () => _openConnectionsAndLogsSheet(context),
-            ),
-            _SettingsRow(
-              title: s.rulesProvidersTitle,
-              trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
-              onTap: () => _openRulesAndProvidersSheet(context),
-            ),
-            _SettingsRow(
-              title: s.adBlockTitle,
-              subtitle: settings.adBlock.enabled
-                  ? s.adBlockSubtitleOn(
-                      s.adBlockPresetLabel(settings.adBlock.preset),
-                      settings.adBlock.allowlist.length,
-                    )
-                  : s.adBlockSubtitleOff,
-              trailing: isAdBlockBusy
-                  ? SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: c.accentPrimary,
-                      ),
-                    )
-                  : PomeloSwitch(
-                      value: settings.adBlock.enabled,
-                      onChanged: (v) async {
-                        final msg = await ref
-                            .read(pomeloControllerProvider.notifier)
-                            .toggleAdBlock(v);
-                        if (context.mounted) PomeloToast.show(context, msg);
-                      },
-                    ),
-            ),
-            if (settings.adBlock.enabled) ...[
-              _SettingsRow(
-                title: s.adBlockPresetTitle,
-                trailing: Container(
-                  padding: const EdgeInsets.all(2.5),
-                  decoration: BoxDecoration(
-                    color: c.bgCardSoft,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: c.borderSubtle),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (final preset in AdBlockPreset.values)
-                        GestureDetector(
-                          onTap: isAdBlockBusy
-                              ? null
-                              : () async {
-                                  final msg = await ref
-                                      .read(pomeloControllerProvider.notifier)
-                                      .changeAdBlockPreset(preset);
-                                  if (context.mounted) {
-                                    PomeloToast.show(context, msg);
-                                  }
-                                },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: settings.adBlock.preset == preset
-                                  ? c.bgCard
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(7.5),
-                            ),
-                            child: Text(
-                              s.adBlockPresetLabel(preset),
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                color: settings.adBlock.preset == preset
-                                    ? c.textPrimary
-                                    : c.textSecondary,
-                              ),
-                            ),
+        const SizedBox(height: 16),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 2, 20, 16),
+            children: [
+              _SettingsCardGroup(
+                children: _settingsTab == 0 ? basicRows : advancedRows,
+              ),
+              const SizedBox(height: 14),
+              PomeloCard(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Column(
+                  children: _settingsTab == 0
+                      ? [
+                          PomeloInfoRow(
+                            icon: Icons.memory_rounded,
+                            label: s.coreLabel,
+                            value: runtime.coreVersion,
                           ),
-                        ),
-                    ],
-                  ),
+                          Divider(
+                            height: 1,
+                            thickness: 0.8,
+                            indent: 14,
+                            endIndent: 14,
+                            color: c.separator,
+                          ),
+                          PomeloInfoRow(
+                            icon: Icons.alt_route_rounded,
+                            label: s.modeLabel,
+                            value: settings.mode.modeLabel(s.isEn),
+                          ),
+                          Divider(
+                            height: 1,
+                            thickness: 0.8,
+                            indent: 14,
+                            endIndent: 14,
+                            color: c.separator,
+                          ),
+                          PomeloInfoRow(
+                            icon: Icons.verified_outlined,
+                            label: s.appVersionLabel,
+                            value: _appVersionLabel,
+                          ),
+                        ]
+                      : [
+                          PomeloInfoRow(
+                            icon: Icons.dns_outlined,
+                            label: s.dnsModeShort,
+                            value: dnsLabel,
+                          ),
+                          Divider(
+                            height: 1,
+                            thickness: 0.8,
+                            indent: 14,
+                            endIndent: 14,
+                            color: c.separator,
+                          ),
+                          PomeloInfoRow(
+                            icon: Icons.settings_ethernet_rounded,
+                            label: s.mixedPortShort,
+                            value: '${settings.mixedPort}',
+                          ),
+                          Divider(
+                            height: 1,
+                            thickness: 0.8,
+                            indent: 14,
+                            endIndent: 14,
+                            color: c.separator,
+                          ),
+                          PomeloInfoRow(
+                            icon: Icons.language_rounded,
+                            label: s.ipv6Short,
+                            value: settings.ipv6Enabled
+                                ? (isZh ? '开启' : 'On')
+                                : (isZh ? '关闭' : 'Off'),
+                          ),
+                        ],
                 ),
-              ),
-              _SettingsRow(
-                title: s.adBlockAllowlistTitle,
-                subtitle: s.adBlockAllowlistSubtitle(
-                  settings.adBlock.allowlist.length,
-                ),
-                trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
-                onTap: () => _openAdBlockAllowlistSheet(context),
               ),
             ],
-            _SettingsRow(
-              title: s.advancedOverrides,
-              trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
-              onTap: () => _openAdvancedOverridesSheet(context),
-            ),
-            _SettingsRow(
-              title: s.closeOldConnTitle,
-              trailing: PomeloSwitch(
-                value: settings.closeConnectionsOnSwitch,
-                onChanged: (v) async {
-                  await settingsNotifier.setCloseConnectionsOnSwitch(v);
-                  if (context.mounted) {
-                    PomeloToast.show(context, s.closeOldConnToggled(v));
-                  }
-                },
-              ),
-            ),
-            _SettingsRow(
-              title: s.geoAutoUpdateTitle,
-              trailing: PomeloSwitch(
-                value: settings.geoAutoUpdate,
-                onChanged: (v) async {
-                  await settingsNotifier.setGeoAutoUpdate(v);
-                  if (context.mounted) {
-                    PomeloToast.show(context, s.geoAutoUpdateToggled(v));
-                  }
-                },
-              ),
-            ),
-            _SettingsRow(
-              title: s.updateGeoNowTitle,
-              trailing: _updatingGeo
-                  ? SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: c.accentPrimary,
-                      ),
-                    )
-                  : Icon(Icons.sync_rounded, size: 18, color: c.textMuted),
-              onTap: _updatingGeo
-                  ? null
-                  : () async {
-                      setState(() => _updatingGeo = true);
-                      final msg = await ref
-                          .read(pomeloControllerProvider.notifier)
-                          .updateGeoDatabases();
-                      if (mounted) setState(() => _updatingGeo = false);
-                      if (context.mounted) PomeloToast.show(context, msg);
-                    },
-            ),
-          ],
+          ),
         ),
-
-        const SizedBox(height: 14),
-        _SettingsCardGroup(
-          children: [
-            _SettingsRow(
-              title: s.themeRowTitle,
-              trailing: PomeloPillButton(
-                label: themeLabel,
-                onTap: () => _openThemePickerSheet(context, settings.theme, s),
-              ),
-              onTap: () => _openThemePickerSheet(context, settings.theme, s),
-            ),
-            _SettingsRow(
-              title: s.languageTitle,
-              trailing: PomeloPillButton(
-                label: localeLabel,
-                onTap: () =>
-                    _openLanguagePickerSheet(context, settings.locale, s),
-              ),
-              onTap: () =>
-                  _openLanguagePickerSheet(context, settings.locale, s),
-            ),
-            _SettingsRow(
-              title: s.delayUrlTitle,
-              trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
-              onTap: () =>
-                  _openDelayUrlSheet(context, settings.delayTestUrl, s),
-            ),
-            _SettingsRow(
-              title: s.aboutTitle,
-              trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
-              onTap: () => _openAboutSheet(context),
-            ),
-          ],
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+          child: PomeloPrimaryButton(
+            icon: _settingsTab == 0
+                ? Icons.insights_rounded
+                : Icons.info_outline_rounded,
+            label: _settingsTab == 0 ? s.connLogsTitle : s.aboutTitle,
+            onTap: _settingsTab == 0
+                ? () => _openConnectionsAndLogsSheet(context)
+                : () => _openAboutSheet(context),
+          ),
         ),
       ],
     );
@@ -465,7 +583,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
     final relaunch = await showDialog<bool>(
       context: context,
       barrierColor: const Color(0x4D000000),
-      builder: (ctx) => PomeloGlassDialog(
+      builder: (ctx) => PomeloDialog(
         title: Text(s.tunAdminRequiredTitle),
         content: Text(s.tunAdminRequiredBody),
         actions: [
@@ -540,8 +658,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
           ),
         ];
 
-        return PomeloGlassSheet(
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+        return PomeloSheet(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -556,7 +674,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                       color: c.textPrimary,
                     ),
                   ),
-                  _CloseCircle(onTap: () => Navigator.pop(ctx)),
+                  PomeloCloseButton(onTap: () => Navigator.pop(ctx)),
                 ],
               ),
               const SizedBox(height: 14),
@@ -570,11 +688,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                     }
                   },
                   borderRadius: 16,
-                  borderWidth: current == opt.$1 ? 1.4 : 0.9,
+                  borderWidth: 1.4,
                   borderColor: current == opt.$1 ? c.accentPrimary : null,
                   backgroundColor: current == opt.$1
                       ? c.accentPrimaryBg
-                      : c.bgCard,
+                      : c.bgCardSoft,
+                  shadows: const [],
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
                     vertical: 12,
@@ -648,8 +767,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
       builder: (sheetCtx) {
         final c = sheetCtx.pomelo;
         final bottomInset = MediaQuery.of(sheetCtx).viewInsets.bottom;
-        return PomeloGlassSheet(
-          padding: EdgeInsets.fromLTRB(18, 12, 18, 24 + bottomInset),
+        return PomeloSheet(
+          padding: EdgeInsets.fromLTRB(20, 12, 20, 24 + bottomInset),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -665,31 +784,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                       color: c.textPrimary,
                     ),
                   ),
-                  _CloseCircle(onTap: () => Navigator.pop(sheetCtx)),
+                  PomeloCloseButton(onTap: () => Navigator.pop(sheetCtx)),
                 ],
               ),
               const SizedBox(height: 14),
               TextField(
                 controller: ctrl,
                 keyboardType: TextInputType.url,
-                style: TextStyle(fontSize: 13, color: c.textPrimary),
-                decoration: InputDecoration(
+                style: TextStyle(fontSize: 13.5, color: c.textPrimary),
+                decoration: const InputDecoration(
                   hintText: 'http://www.gstatic.com/generate_204',
-                  hintStyle: TextStyle(fontSize: 13, color: c.textMuted),
-                  filled: true,
-                  fillColor: c.bgCard,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(color: c.borderSubtle),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(color: c.accentPrimary, width: 1.5),
-                  ),
                 ),
               ),
               const SizedBox(height: 12),
@@ -712,41 +816,23 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                 ],
               ),
               const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: c.accentPrimary,
-                    foregroundColor: c.onAccentPrimary,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  onPressed: () async {
-                    final next = ctrl.text.trim();
-                    if (next.startsWith('http://') ||
-                        next.startsWith('https://')) {
-                      await ref
-                          .read(settingsProvider.notifier)
-                          .setDelayTestUrl(next);
-                      if (sheetCtx.mounted) Navigator.pop(sheetCtx);
-                      if (context.mounted) {
-                        PomeloToast.show(context, s.delayUrlUpdated);
-                      }
-                    } else {
-                      PomeloToast.show(context, s.delayUrlInvalid);
+              PomeloPrimaryButton(
+                label: s.saveUrlBtn,
+                onTap: () async {
+                  final next = ctrl.text.trim();
+                  if (next.startsWith('http://') ||
+                      next.startsWith('https://')) {
+                    await ref
+                        .read(settingsProvider.notifier)
+                        .setDelayTestUrl(next);
+                    if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                    if (context.mounted) {
+                      PomeloToast.show(context, s.delayUrlUpdated);
                     }
-                  },
-                  child: Text(
-                    s.saveUrlBtn,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
+                  } else {
+                    PomeloToast.show(context, s.delayUrlInvalid);
+                  }
+                },
               ),
             ],
           ),
@@ -756,12 +842,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
   }
 
   void _openConnectionsAndLogsSheet(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetCtx) => const _ConnectionsAndLogsSheet(),
-    );
+    showConnectionsAndLogsSheet(context);
   }
 
   void _openRulesAndProvidersSheet(BuildContext context) {
@@ -802,8 +883,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
           (AppLocalePreference.en, 'English', 'English UI'),
         ];
 
-        return PomeloGlassSheet(
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+        return PomeloSheet(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -818,7 +899,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                       color: c.textPrimary,
                     ),
                   ),
-                  _CloseCircle(onTap: () => Navigator.pop(ctx)),
+                  PomeloCloseButton(onTap: () => Navigator.pop(ctx)),
                 ],
               ),
               const SizedBox(height: 14),
@@ -836,11 +917,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                     }
                   },
                   borderRadius: 16,
-                  borderWidth: current == opt.$1 ? 1.4 : 0.9,
+                  borderWidth: 1.4,
                   borderColor: current == opt.$1 ? c.accentPrimary : null,
                   backgroundColor: current == opt.$1
                       ? c.accentPrimaryBg
-                      : c.bgCard,
+                      : c.bgCardSoft,
+                  shadows: const [],
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
                     vertical: 12,
@@ -904,8 +986,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
             final notifier = sheetRef.read(settingsProvider.notifier);
             final bottomInset = MediaQuery.of(ctx).viewInsets.bottom;
 
-            return PomeloGlassSheet(
-              padding: EdgeInsets.fromLTRB(18, 12, 18, 24 + bottomInset),
+            return PomeloSheet(
+              padding: EdgeInsets.fromLTRB(20, 12, 20, 24 + bottomInset),
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -922,7 +1004,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                             color: c.textPrimary,
                           ),
                         ),
-                        _CloseCircle(onTap: () => Navigator.pop(ctx)),
+                        PomeloCloseButton(onTap: () => Navigator.pop(ctx)),
                       ],
                     ),
                     const SizedBox(height: 14),
@@ -966,49 +1048,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                         ),
                       ),
                     ),
-                    Container(
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        color: c.bgCardSoft,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: c.borderSubtle),
-                      ),
-                      child: Row(
-                        children: [
-                          for (final item in [
-                            (DnsEnhancedMode.fakeIp, l.dnsFakeIpOption),
-                            (DnsEnhancedMode.redirHost, l.dnsRedirHostOption),
-                          ])
-                            Expanded(
-                              child: GestureDetector(
-                                onTap: () =>
-                                    notifier.setDnsEnhancedMode(item.$1),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 8,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: s.dnsEnhancedMode == item.$1
-                                        ? c.bgCard
-                                        : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(9),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: Text(
-                                    item.$2,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: s.dnsEnhancedMode == item.$1
-                                          ? c.textPrimary
-                                          : c.textSecondary,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
+                    PomeloSegmentedControl<DnsEnhancedMode>(
+                      height: 40,
+                      compact: true,
+                      segments: [
+                        (DnsEnhancedMode.fakeIp, l.dnsFakeIpOption),
+                        (DnsEnhancedMode.redirHost, l.dnsRedirHostOption),
+                      ],
+                      selected: s.dnsEnhancedMode,
+                      onChanged: notifier.setDnsEnhancedMode,
                     ),
                     const SizedBox(height: 14),
                     Padding(
@@ -1025,58 +1073,21 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                     TextField(
                       controller: portCtrl,
                       keyboardType: TextInputType.number,
-                      style: TextStyle(fontSize: 13, color: c.textPrimary),
-                      decoration: InputDecoration(
-                        hintText: '7890',
-                        filled: true,
-                        fillColor: c.bgCard,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 11,
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide(color: c.borderSubtle),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide(
-                            color: c.accentPrimary,
-                            width: 1.5,
-                          ),
-                        ),
-                      ),
+                      style: TextStyle(fontSize: 13.5, color: c.textPrimary),
+                      decoration: const InputDecoration(hintText: '7890'),
                     ),
                     const SizedBox(height: 16),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: c.accentPrimary,
-                          foregroundColor: c.onAccentPrimary,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(vertical: 13),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        onPressed: () async {
-                          final port = int.tryParse(portCtrl.text.trim());
-                          if (port == null || port < 1024 || port > 65535) {
-                            PomeloToast.show(context, l.portRangeInvalid);
-                            return;
-                          }
-                          await notifier.setMixedPort(port);
-                          if (ctx.mounted) Navigator.pop(ctx);
-                        },
-                        child: Text(
-                          l.saveOverridesBtn,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
+                    PomeloPrimaryButton(
+                      label: l.saveOverridesBtn,
+                      onTap: () async {
+                        final port = int.tryParse(portCtrl.text.trim());
+                        if (port == null || port < 1024 || port > 65535) {
+                          PomeloToast.show(context, l.portRangeInvalid);
+                          return;
+                        }
+                        await notifier.setMixedPort(port);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                      },
                     ),
                   ],
                 ),
@@ -1126,26 +1137,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
   }
 }
 
-class _CloseCircle extends StatelessWidget {
-  const _CloseCircle({required this.onTap});
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.pomelo;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 28,
-        height: 28,
-        decoration: BoxDecoration(color: c.bgCardSoft, shape: BoxShape.circle),
-        alignment: Alignment.center,
-        child: Icon(Icons.close_rounded, size: 16, color: c.textSecondary),
-      ),
-    );
-  }
-}
-
 class _SettingsCardGroup extends StatelessWidget {
   const _SettingsCardGroup({required this.children});
   final List<Widget> children;
@@ -1153,40 +1144,22 @@ class _SettingsCardGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.pomelo;
-    final radius = BorderRadius.circular(12);
-    return Container(
-      decoration: BoxDecoration(
-        color: c.bgCard,
-        borderRadius: radius,
-        boxShadow: const <BoxShadow>[],
-      ),
-      child: CustomPaint(
-        foregroundPainter: SpecularGlassBorderPainter(
-          borderRadius: radius,
-          topColor: c.glassBorderTop,
-          midColor: c.borderSubtle,
-          bottomColor: c.borderSubtle,
-          strokeWidth: 0.9,
-        ),
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: radius,
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              for (var i = 0; i < children.length; i++) ...[
-                children[i],
-                if (i < children.length - 1)
-                  Divider(
-                    height: 1,
-                    thickness: 0.7,
-                    indent: 16,
-                    color: c.separator,
-                  ),
-              ],
-            ],
-          ),
-        ),
+    return PomeloCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            children[i],
+            if (i < children.length - 1)
+              Divider(
+                height: 1,
+                thickness: 0.8,
+                indent: 16,
+                endIndent: 16,
+                color: c.separator,
+              ),
+          ],
+        ],
       ),
     );
   }
@@ -1194,12 +1167,18 @@ class _SettingsCardGroup extends StatelessWidget {
 
 class _SettingsRow extends StatelessWidget {
   const _SettingsRow({
+    this.icon,
+    this.iconColor,
+    this.iconBg,
     required this.title,
     this.subtitle,
     required this.trailing,
     this.onTap,
   });
 
+  final IconData? icon;
+  final Color? iconColor;
+  final Color? iconBg;
   final String title;
   final String? subtitle;
   final Widget trailing;
@@ -1209,12 +1188,23 @@ class _SettingsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.pomelo;
     final sub = subtitle;
+    final leadingIcon = icon;
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
         child: Row(
           children: [
+            if (leadingIcon != null) ...[
+              PomeloLeadingIcon(
+                icon: leadingIcon,
+                color: iconColor,
+                backgroundColor: iconBg,
+                size: 34,
+                iconSize: 18,
+              ),
+              const SizedBox(width: 12),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1307,9 +1297,9 @@ class _ConnectionsAndLogsSheetState
         ? logs
         : logs.where((l) => l.type.toLowerCase() == _logLevelFilter).toList();
 
-    return PomeloGlassSheet(
+    return PomeloSheet(
       height: MediaQuery.of(context).size.height * 0.80,
-      padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       child: Column(
         children: [
           Row(
@@ -1353,52 +1343,21 @@ class _ConnectionsAndLogsSheetState
                         },
                       ),
                     ),
-                  _CloseCircle(onTap: () => Navigator.pop(context)),
+                  PomeloCloseButton(onTap: () => Navigator.pop(context)),
                 ],
               ),
             ],
           ),
           const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: c.bgCardSoft,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: c.borderSubtle),
-            ),
-            child: Row(
-              children: [
-                for (final pair in [
-                  (0, s.activeConnectionsShort),
-                  (1, s.liveLogsShort),
-                ])
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () => setState(() => _tabIndex = pair.$1),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 7),
-                        decoration: BoxDecoration(
-                          color: _tabIndex == pair.$1
-                              ? c.bgCard
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(9),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          pair.$2,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: _tabIndex == pair.$1
-                                ? c.textPrimary
-                                : c.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+          PomeloSegmentedControl<int>(
+            height: 40,
+            compact: true,
+            segments: [
+              (0, s.activeConnectionsShort),
+              (1, s.liveLogsShort),
+            ],
+            selected: _tabIndex,
+            onChanged: (idx) => setState(() => _tabIndex = idx),
           ),
           const SizedBox(height: 10),
           if (_tabIndex == 0)
@@ -1406,26 +1365,15 @@ class _ConnectionsAndLogsSheetState
               padding: const EdgeInsets.only(bottom: 10),
               child: TextField(
                 onChanged: (v) => setState(() => _connQuery = v.trim()),
-                style: TextStyle(fontSize: 13, color: c.textPrimary),
+                style: TextStyle(fontSize: 13.5, color: c.textPrimary),
                 decoration: InputDecoration(
                   hintText: s.filterConnHint,
-                  hintStyle: TextStyle(fontSize: 13, color: c.textMuted),
                   prefixIcon: Icon(
                     Icons.search_rounded,
                     size: 18,
                     color: c.textMuted,
                   ),
-                  filled: true,
-                  fillColor: c.bgCard,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: c.borderSubtle),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: c.accentPrimary),
-                  ),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
                 ),
               ),
             )
@@ -1699,9 +1647,9 @@ class _PerAppSheetState extends ConsumerState<_PerAppSheet> {
               )
               .toList();
 
-    return PomeloGlassSheet(
+    return PomeloSheet(
       height: MediaQuery.of(context).size.height * 0.78,
-      padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       child: Column(
         children: [
           Row(
@@ -1715,74 +1663,32 @@ class _PerAppSheetState extends ConsumerState<_PerAppSheet> {
                   color: c.textPrimary,
                 ),
               ),
-              _CloseCircle(onTap: () => Navigator.pop(context)),
+              PomeloCloseButton(onTap: () => Navigator.pop(context)),
             ],
           ),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: c.bgCardSoft,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: c.borderSubtle),
-            ),
-            child: Row(
-              children: [
-                for (final pair in [
-                  (PerAppMode.bypass, s.perAppBlacklistTab),
-                  (PerAppMode.proxyOnly, s.perAppWhitelistTab),
-                ])
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () => notifier.setPerAppMode(pair.$1),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 7),
-                        decoration: BoxDecoration(
-                          color: settings.perAppMode == pair.$1
-                              ? c.bgCard
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(9),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          pair.$2,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: settings.perAppMode == pair.$1
-                                ? c.textPrimary
-                                : c.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+          const SizedBox(height: 12),
+          PomeloSegmentedControl<PerAppMode>(
+            height: 40,
+            compact: true,
+            segments: [
+              (PerAppMode.bypass, s.perAppBlacklistTab),
+              (PerAppMode.proxyOnly, s.perAppWhitelistTab),
+            ],
+            selected: settings.perAppMode,
+            onChanged: notifier.setPerAppMode,
           ),
           const SizedBox(height: 10),
           TextField(
             onChanged: (v) => setState(() => _query = v.trim()),
-            style: TextStyle(fontSize: 13, color: c.textPrimary),
+            style: TextStyle(fontSize: 13.5, color: c.textPrimary),
             decoration: InputDecoration(
               hintText: s.searchAppsHint,
-              hintStyle: TextStyle(fontSize: 13, color: c.textMuted),
               prefixIcon: Icon(
                 Icons.search_rounded,
                 size: 18,
                 color: c.textMuted,
               ),
-              filled: true,
-              fillColor: c.bgCard,
               contentPadding: const EdgeInsets.symmetric(vertical: 10),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: c.borderSubtle),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: c.accentPrimary),
-              ),
             ),
           ),
           const SizedBox(height: 10),
@@ -1901,9 +1807,9 @@ class _RulesAndProvidersSheetState
                 r.proxy.toLowerCase().contains(q);
           }).toList();
 
-    return PomeloGlassSheet(
+    return PomeloSheet(
       height: MediaQuery.of(context).size.height * 0.80,
-      padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       child: Column(
         children: [
           Row(
@@ -1938,52 +1844,21 @@ class _RulesAndProvidersSheetState
                         },
                       ),
                     ),
-                  _CloseCircle(onTap: () => Navigator.pop(context)),
+                  PomeloCloseButton(onTap: () => Navigator.pop(context)),
                 ],
               ),
             ],
           ),
           const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: c.bgCardSoft,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: c.borderSubtle),
-            ),
-            child: Row(
-              children: [
-                for (final pair in [
-                  (0, s.ruleProvidersTab),
-                  (1, s.activeRulesTab),
-                ])
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () => setState(() => _tabIndex = pair.$1),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 7),
-                        decoration: BoxDecoration(
-                          color: _tabIndex == pair.$1
-                              ? c.bgCard
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(9),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          pair.$2,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: _tabIndex == pair.$1
-                                ? c.textPrimary
-                                : c.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+          PomeloSegmentedControl<int>(
+            height: 40,
+            compact: true,
+            segments: [
+              (0, s.ruleProvidersTab),
+              (1, s.activeRulesTab),
+            ],
+            selected: _tabIndex,
+            onChanged: (idx) => setState(() => _tabIndex = idx),
           ),
           const SizedBox(height: 10),
           if (_tabIndex == 1)
@@ -1991,26 +1866,15 @@ class _RulesAndProvidersSheetState
               padding: const EdgeInsets.only(bottom: 10),
               child: TextField(
                 onChanged: (v) => setState(() => _query = v.trim()),
-                style: TextStyle(fontSize: 13, color: c.textPrimary),
+                style: TextStyle(fontSize: 13.5, color: c.textPrimary),
                 decoration: InputDecoration(
                   hintText: s.searchRulesHint,
-                  hintStyle: TextStyle(fontSize: 13, color: c.textMuted),
                   prefixIcon: Icon(
                     Icons.search_rounded,
                     size: 18,
                     color: c.textMuted,
                   ),
-                  filled: true,
-                  fillColor: c.bgCard,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: c.borderSubtle),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: c.accentPrimary),
-                  ),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
                 ),
               ),
             ),
@@ -2289,8 +2153,8 @@ class _AboutSheetState extends ConsumerState<_AboutSheet> {
 
     return SafeArea(
       top: false,
-      child: PomeloGlassSheet(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+      child: PomeloSheet(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -2305,7 +2169,7 @@ class _AboutSheetState extends ConsumerState<_AboutSheet> {
                     color: c.textPrimary,
                   ),
                 ),
-                _CloseCircle(onTap: () => Navigator.pop(context)),
+                PomeloCloseButton(onTap: () => Navigator.pop(context)),
               ],
             ),
             const SizedBox(height: 14),
@@ -2461,9 +2325,9 @@ class _AdBlockAllowlistSheetState
         .toList();
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
-    return PomeloGlassSheet(
+    return PomeloSheet(
       height: MediaQuery.of(context).size.height * 0.78,
-      padding: EdgeInsets.fromLTRB(18, 12, 18, 24 + bottomInset),
+      padding: EdgeInsets.fromLTRB(20, 12, 20, 24 + bottomInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -2478,7 +2342,7 @@ class _AdBlockAllowlistSheetState
                   color: c.textPrimary,
                 ),
               ),
-              _CloseCircle(onTap: () => Navigator.pop(context)),
+              PomeloCloseButton(onTap: () => Navigator.pop(context)),
             ],
           ),
           const SizedBox(height: 14),
@@ -2490,44 +2354,12 @@ class _AdBlockAllowlistSheetState
                   keyboardType: TextInputType.url,
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) => _submitDomain(),
-                  style: TextStyle(fontSize: 13, color: c.textPrimary),
-                  decoration: InputDecoration(
-                    hintText: s.adBlockDomainHint,
-                    hintStyle: TextStyle(fontSize: 13, color: c.textMuted),
-                    filled: true,
-                    fillColor: c.bgCard,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 11,
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: c.borderSubtle),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(
-                        color: c.accentPrimary,
-                        width: 1.5,
-                      ),
-                    ),
-                  ),
+                  style: TextStyle(fontSize: 13.5, color: c.textPrimary),
+                  decoration: InputDecoration(hintText: s.adBlockDomainHint),
                 ),
               ),
               const SizedBox(width: 8),
               ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: c.accentPrimary,
-                  foregroundColor: c.onAccentPrimary,
-                  elevation: 0,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
                 onPressed: _submitDomain,
                 child: Text(
                   s.adBlockAddBtn,

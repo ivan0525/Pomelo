@@ -57,6 +57,8 @@ class AppStrings {
   String get policyChainPrefix => isEn ? 'Route: ' : '策略链路：';
   String get tapToChooseGroup =>
       isEn ? 'Go to Proxies tab to choose a node' : '点击前往节点页选择节点';
+  String get chooseProxyBtn => isEn ? 'Choose Proxy' : '选择节点';
+  String get connectionDetailsBtn => isEn ? 'Connection Details' : '连接详情';
   String get testing => isEn ? 'Testing...' : '测速中...';
   String get timeout => isEn ? 'Timeout' : '超时';
 
@@ -198,6 +200,20 @@ class AppStrings {
 
   // Settings
   String get settingsTitle => isEn ? 'Settings' : '设置';
+  String get settingsTabBasic => isEn ? 'Basic' : '基础';
+  String get settingsTabAdvanced => isEn ? 'Advanced' : '高级';
+  String get otherProfilesSection => isEn ? 'Other Profiles' : '其他订阅';
+  String get nodesCountLabel => isEn ? 'Nodes' : '节点数量';
+  String get expiresLabel => isEn ? 'Expires' : '到期时间';
+  String get updatedLabel => isEn ? 'Updated' : '上次更新';
+  String get editBtnShort => isEn ? 'Edit' : '编辑';
+  String get yamlBtnShort => isEn ? 'YAML' : '配置';
+  String get coreLabel => isEn ? 'Core' : '内核';
+  String get modeLabel => isEn ? 'Mode' : '模式';
+  String get dnsModeShort => 'DNS';
+  String get mixedPortShort => isEn ? 'Port' : '本地端口';
+  String get ipv6Short => 'IPv6';
+  String get importProfileAction => isEn ? 'Import Profile' : '导入订阅';
   String get sectionNetwork => isEn ? 'NETWORK & TUNNEL' : '网络与接管';
   String get sectionCore => isEn ? 'CORE & RULES (MIHOMO)' : '内核与规则 (MIHOMO)';
   String get sectionAppearance => isEn ? 'APPEARANCE & GENERAL' : '外观与通用';
@@ -206,20 +222,20 @@ class AppStrings {
   String get languageDesc =>
       isEn ? 'Switch between Chinese and English' : '支持简体中文与 English 实时切换';
 
-  String get themeLight => isEn ? 'System Light ▾' : '液态浅色 ▾';
-  String get themeDark => isEn ? 'System Dark ▾' : '深色玻璃 ▾';
-  String get themeSystem => isEn ? 'System ▾' : '跟随系统 ▾';
-  String get themeLightName => isEn ? 'System Light' : '液态浅色';
-  String get themeDarkName => isEn ? 'System Dark' : '深色玻璃';
+  String get themeLight => isEn ? 'Light' : '浅色';
+  String get themeDark => isEn ? 'Dark' : '深色';
+  String get themeSystem => isEn ? 'System' : '跟随系统';
+  String get themeLightName => isEn ? 'Light' : '浅色模式';
+  String get themeDarkName => isEn ? 'Dark' : '深色模式';
   String get themeSystemName => isEn ? 'System' : '跟随系统';
   String get themeLightDesc =>
-      isEn ? 'System palette with translucent liquid glass' : '系统蓝白配色与通透液态玻璃';
+      isEn ? 'Crisp light canvas with floating cards' : '清爽白底与柔和悬浮卡片';
   String get themeDarkDesc =>
-      isEn ? 'True black canvas with frosted dark glass' : '纯黑底色与深色毛玻璃质感';
+      isEn ? 'Low-glare charcoal canvas with elevated cards' : '深灰底色与柔光卡片层级';
   String get themeSystemDesc =>
       isEn ? 'Follow device dark mode setting' : '随手机深色模式自动切换';
 
-  String get localeSystemLabel => isEn ? 'System ▾' : '跟随系统 ▾';
+  String get localeSystemLabel => isEn ? 'System' : '跟随系统';
   String get localeSystemTitle => isEn ? 'Follow System' : '跟随系统';
   String get localeSystemSubtitle =>
       isEn ? 'Match device language' : '自动匹配设备系统语言';
@@ -414,8 +430,8 @@ class AppStrings {
 
   String get themeRowTitle => isEn ? 'Theme' : '界面主题外观';
   String get themeRowSubtitle => isEn
-      ? 'Warm cream light default with eye-care dark mode'
-      : '默认暖调奶黄浅色，支持深色护眼模式';
+      ? 'Minimal light canvas with optional dark mode'
+      : '清爽悬浮卡片浅色，支持深色模式';
   String themeSwitched(String themeName) =>
       isEn ? 'Switched theme to $themeName' : '已切换至$themeName主题';
 

@@ -40,8 +40,8 @@ class ProfilesPage extends ConsumerStatefulWidget {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
             final bottomInset = MediaQuery.of(ctx).viewInsets.bottom;
-            return PomeloGlassSheet(
-              padding: EdgeInsets.fromLTRB(18, 12, 18, 24 + bottomInset),
+            return PomeloSheet(
+              padding: EdgeInsets.fromLTRB(20, 12, 20, 24 + bottomInset),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -56,21 +56,23 @@ class ProfilesPage extends ConsumerStatefulWidget {
                           color: c.textPrimary,
                         ),
                       ),
-                      _SheetCloseButton(onTap: () => Navigator.pop(ctx)),
+                      PomeloCloseButton(onTap: () => Navigator.pop(ctx)),
                     ],
                   ),
                   const SizedBox(height: 14),
-                  _StyledInput(
+                  TextField(
                     controller: nameCtrl,
-                    hint: s.profileNameHint,
+                    style: TextStyle(fontSize: 13.5, color: c.textPrimary),
+                    decoration: InputDecoration(hintText: s.profileNameHint),
                   ),
                   const SizedBox(height: 10),
-                  _StyledInput(
+                  TextField(
                     controller: urlCtrl,
-                    hint: s.profileUrlHint,
                     keyboardType: TextInputType.multiline,
                     minLines: 1,
                     maxLines: 4,
+                    style: TextStyle(fontSize: 13.5, color: c.textPrimary),
+                    decoration: InputDecoration(hintText: s.profileUrlHint),
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -89,13 +91,18 @@ class ProfilesPage extends ConsumerStatefulWidget {
                               if (context.mounted) {
                                 PomeloToast.show(context, s.pastedSubLink);
                               }
-                            } else if (ShareLinkConverter.looksLikeShareLinks(raw)) {
+                            } else if (ShareLinkConverter.looksLikeShareLinks(
+                              raw,
+                            )) {
                               urlCtrl.text = raw;
                               if (context.mounted) {
                                 PomeloToast.show(context, s.pastedShareLinks);
                               }
                             } else if (context.mounted) {
-                              PomeloToast.show(context, s.noValidClipboardLink);
+                              PomeloToast.show(
+                                context,
+                                s.noValidClipboardLink,
+                              );
                             }
                           },
                         ),
@@ -110,11 +117,12 @@ class ProfilesPage extends ConsumerStatefulWidget {
                             foregroundColor: c.textPrimary,
                             padding: const EdgeInsets.symmetric(vertical: 10),
                             onTap: () async {
-                              final scanned = await Navigator.of(ctx).push<String>(
-                                MaterialPageRoute(
-                                  builder: (_) => const QrScannerPage(),
-                                ),
-                              );
+                              final scanned = await Navigator.of(ctx)
+                                  .push<String>(
+                                    MaterialPageRoute(
+                                      builder: (_) => const QrScannerPage(),
+                                    ),
+                                  );
                               if (scanned != null && scanned.isNotEmpty) {
                                 urlCtrl.text = scanned;
                                 if (context.mounted) {
@@ -168,74 +176,57 @@ class ProfilesPage extends ConsumerStatefulWidget {
                     ],
                   ),
                   const SizedBox(height: 14),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: c.accentPrimary,
-                        foregroundColor: c.onAccentPrimary,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      onPressed: submitting
-                          ? null
-                          : () async {
-                              if (urlCtrl.text.trim().isEmpty) {
-                                PomeloToast.show(context, s.enterSubLinkFirst);
-                                return;
+                  PomeloPrimaryButton(
+                    label: submitting
+                        ? s.downloadingValidating
+                        : s.confirmDownloadApply,
+                    onTap: submitting
+                        ? null
+                        : () async {
+                            if (urlCtrl.text.trim().isEmpty) {
+                              PomeloToast.show(context, s.enterSubLinkFirst);
+                              return;
+                            }
+                            setSheetState(() => submitting = true);
+                            final rawInput = urlCtrl.text.trim();
+                            try {
+                              final Profile created;
+                              if (ShareLinkConverter.looksLikeShareLinks(
+                                rawInput,
+                              )) {
+                                created = await ref
+                                    .read(profilesProvider.notifier)
+                                    .importLocalYaml(
+                                      name: nameCtrl.text.trim().isNotEmpty
+                                          ? nameCtrl.text.trim()
+                                          : s.shareNodeImportName,
+                                      rawYaml: rawInput,
+                                    );
+                              } else {
+                                created = await ref
+                                    .read(profilesProvider.notifier)
+                                    .importUrl(
+                                      url: rawInput,
+                                      name: nameCtrl.text.trim(),
+                                    );
                               }
-                              setSheetState(() => submitting = true);
-                              final rawInput = urlCtrl.text.trim();
-                              try {
-                                final Profile created;
-                                if (ShareLinkConverter.looksLikeShareLinks(
-                                    rawInput)) {
-                                  created = await ref
-                                      .read(profilesProvider.notifier)
-                                      .importLocalYaml(
-                                        name: nameCtrl.text.trim().isNotEmpty
-                                            ? nameCtrl.text.trim()
-                                            : s.shareNodeImportName,
-                                        rawYaml: rawInput,
-                                      );
-                                } else {
-                                  created = await ref
-                                      .read(profilesProvider.notifier)
-                                      .importUrl(
-                                        url: rawInput,
-                                        name: nameCtrl.text.trim(),
-                                      );
-                                }
-                                await ref
-                                    .read(pomeloControllerProvider.notifier)
-                                    .reloadActiveProfile();
-                                if (ctx.mounted) Navigator.pop(ctx);
-                                if (context.mounted) {
-                                  PomeloToast.show(
-                                    context,
-                                    s.importedAndEnabled(created.name),
-                                  );
-                                }
-                              } catch (e) {
-                                setSheetState(() => submitting = false);
-                                if (context.mounted) {
-                                  PomeloToast.show(context, '$e');
-                                }
+                              await ref
+                                  .read(pomeloControllerProvider.notifier)
+                                  .reloadActiveProfile();
+                              if (ctx.mounted) Navigator.pop(ctx);
+                              if (context.mounted) {
+                                PomeloToast.show(
+                                  context,
+                                  s.importedAndEnabled(created.name),
+                                );
                               }
-                            },
-                      child: Text(
-                        submitting
-                            ? s.downloadingValidating
-                            : s.confirmDownloadApply,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
+                            } catch (e) {
+                              setSheetState(() => submitting = false);
+                              if (context.mounted) {
+                                PomeloToast.show(context, '$e');
+                              }
+                            }
+                          },
                   ),
                 ],
               ),
@@ -250,6 +241,56 @@ class ProfilesPage extends ConsumerStatefulWidget {
 class _ProfilesPageState extends ConsumerState<ProfilesPage> {
   final Set<String> _refreshingIds = {};
 
+  Future<void> _refreshProfile(
+    BuildContext context,
+    Profile profile,
+    bool isActive,
+    AppStrings s,
+  ) async {
+    if (_refreshingIds.contains(profile.id)) return;
+    setState(() => _refreshingIds.add(profile.id));
+    try {
+      await ref.read(profilesProvider.notifier).refreshProfile(profile.id);
+      if (isActive) {
+        await ref.read(pomeloControllerProvider.notifier).reloadActiveProfile();
+      }
+      if (context.mounted) {
+        PomeloToast.show(context, s.subUpdated);
+      }
+    } catch (e) {
+      if (context.mounted) PomeloToast.show(context, '$e');
+    } finally {
+      if (mounted) {
+        setState(() => _refreshingIds.remove(profile.id));
+      }
+    }
+  }
+
+  Future<void> _deleteProfile(
+    BuildContext context,
+    Profile profile,
+    bool isActive,
+    AppStrings s,
+  ) async {
+    final notifier = ref.read(profilesProvider.notifier);
+    final controller = ref.read(pomeloControllerProvider.notifier);
+    final vpnStatus = ref.read(pomeloControllerProvider).vpnStatus;
+    final wasRunning =
+        vpnStatus == VpnStatus.connected || vpnStatus == VpnStatus.connecting;
+
+    await notifier.deleteProfile(profile.id);
+    if (isActive && wasRunning) {
+      if (ref.read(profilesProvider).activeProfile != null) {
+        await controller.reloadActiveProfile();
+      } else {
+        await controller.disconnect();
+      }
+    }
+    if (context.mounted) {
+      PomeloToast.show(context, s.deletedProfile(profile.name));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.pomelo;
@@ -259,125 +300,167 @@ class _ProfilesPageState extends ConsumerState<ProfilesPage> {
     final notifier = ref.read(profilesProvider.notifier);
     final controller = ref.read(pomeloControllerProvider.notifier);
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(18, 8, 18, Platform.isWindows ? 28 : 112),
+    final activeProfile = profilesState.activeProfile;
+    final otherProfiles = activeProfile == null
+        ? const <Profile>[]
+        : profilesState.profiles
+              .where((p) => p.id != activeProfile.id)
+              .toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(
-          height: 44,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                s.profilesTitle,
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.3,
-                  color: c.textPrimary,
+              Expanded(
+                child: Text(
+                  s.profilesTitle,
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.4,
+                    color: c.textPrimary,
+                  ),
                 ),
               ),
-              PomeloPillButton(
-                label: s.importProfile,
-                onTap: () =>
-                    ProfilesPage.openImportSubscriptionSheet(context, ref),
-              ),
+              if (!Platform.isWindows)
+                PomeloIconButton(
+                  icon: Icons.qr_code_scanner_rounded,
+                  floating: true,
+                  size: 36,
+                  iconSize: 18,
+                  onTap: () async {
+                    final scanned = await Navigator.of(context).push<String>(
+                      MaterialPageRoute(builder: (_) => const QrScannerPage()),
+                    );
+                    if (scanned != null && scanned.isNotEmpty && context.mounted) {
+                      ProfilesPage.openImportSubscriptionSheet(
+                        context,
+                        ref,
+                        initialUrl: scanned,
+                      );
+                    }
+                  },
+                ),
             ],
           ),
         ),
-        const SizedBox(height: 12),
-
-        if (profilesState.profiles.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 72),
-            child: Column(
-              children: [
-                Icon(Icons.description_outlined, size: 44, color: c.textMuted),
-                const SizedBox(height: 12),
-                Text(
-                  s.noProfilesEmptyTitle,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: c.textSecondary,
-                  ),
+        if (activeProfile == null)
+          Expanded(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    PomeloLeadingIcon(
+                      icon: Icons.description_outlined,
+                      size: 64,
+                      iconSize: 30,
+                      color: c.accentPrimary,
+                      backgroundColor: c.accentPrimaryBg,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      s.noProfilesEmptyTitle,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: c.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      s.noProfilesEmptySubtitle,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 13, color: c.textSecondary),
+                    ),
+                    const SizedBox(height: 18),
+                    PomeloPrimaryButton(
+                      icon: Icons.add_rounded,
+                      label: s.importProfileAction,
+                      onTap: () => ProfilesPage.openImportSubscriptionSheet(
+                        context,
+                        ref,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  s.noProfilesEmptySubtitle,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12, color: c.textMuted),
-                ),
-                const SizedBox(height: 16),
-                PomeloPillButton(
-                  label: s.importFirstProfile,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                  onTap: () =>
-                      ProfilesPage.openImportSubscriptionSheet(context, ref),
-                ),
-              ],
+              ),
             ),
           )
-        else
-          ...profilesState.profiles.map((profile) {
-            final isActive = profile.id == profilesState.activeProfileId;
-            final isRefreshing = _refreshingIds.contains(profile.id);
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: _ProfileCard(
-                profile: profile,
-                isActive: isActive,
-                isRefreshing: isRefreshing,
-                strings: s,
-                onSelect: () async {
-                  if (isActive) return;
-                  await notifier.activate(profile.id);
-                  final msg = await controller.reloadActiveProfile();
-                  if (context.mounted) PomeloToast.show(context, msg);
-                },
-                onRefresh: () async {
-                  if (isRefreshing) return;
-                  setState(() => _refreshingIds.add(profile.id));
-                  try {
-                    await notifier.refreshProfile(profile.id);
-                    if (isActive) {
-                      await controller.reloadActiveProfile();
-                    }
-                    if (context.mounted) {
-                      PomeloToast.show(context, s.subUpdated);
-                    }
-                  } catch (e) {
-                    if (context.mounted) PomeloToast.show(context, '$e');
-                  } finally {
-                    if (mounted) {
-                      setState(() => _refreshingIds.remove(profile.id));
-                    }
-                  }
-                },
-                onEdit: () => _openEditProfileSheet(context, profile, isActive),
-                onViewYaml: () => _openYamlViewerSheet(context, profile),
-                onDelete: () async {
-                  final wasActive = isActive;
-                  final vpnStatus =
-                      ref.read(pomeloControllerProvider).vpnStatus;
-                  final wasRunning = vpnStatus == VpnStatus.connected ||
-                      vpnStatus == VpnStatus.connecting;
-
-                  await notifier.deleteProfile(profile.id);
-                  if (wasActive && wasRunning) {
-                    if (ref.read(profilesProvider).activeProfile != null) {
-                      await controller.reloadActiveProfile();
-                    } else {
-                      await controller.disconnect();
-                    }
-                  }
-                  if (context.mounted) {
-                    PomeloToast.show(context, s.deletedProfile(profile.name));
-                  }
-                },
-              ),
-            );
-          }),
+        else ...[
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+              children: [
+                _ActiveProfileHeroCard(
+                  profile: activeProfile,
+                  isRefreshing: _refreshingIds.contains(activeProfile.id),
+                  strings: s,
+                  onRefresh: () =>
+                      _refreshProfile(context, activeProfile, true, s),
+                  onEdit: () =>
+                      _openEditProfileSheet(context, activeProfile, true),
+                  onViewYaml: () =>
+                      _openYamlViewerSheet(context, activeProfile),
+                  onDelete: () =>
+                      _deleteProfile(context, activeProfile, true, s),
+                ),
+                if (otherProfiles.isNotEmpty) ...[
+                  const SizedBox(height: 22),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4, bottom: 10),
+                    child: Text(
+                      s.otherProfilesSection,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: c.textMuted,
+                      ),
+                    ),
+                  ),
+                  for (var i = 0; i < otherProfiles.length; i++) ...[
+                    () {
+                      final profile = otherProfiles[i];
+                      return _CompactProfileCard(
+                        profile: profile,
+                        isRefreshing: _refreshingIds.contains(profile.id),
+                        strings: s,
+                        onSelect: () async {
+                          await notifier.activate(profile.id);
+                          final msg = await controller.reloadActiveProfile();
+                          if (context.mounted) PomeloToast.show(context, msg);
+                        },
+                        onRefresh: () =>
+                            _refreshProfile(context, profile, false, s),
+                        onEdit: () =>
+                            _openEditProfileSheet(context, profile, false),
+                        onViewYaml: () =>
+                            _openYamlViewerSheet(context, profile),
+                        onDelete: () =>
+                            _deleteProfile(context, profile, false, s),
+                      );
+                    }(),
+                    if (i < otherProfiles.length - 1)
+                      const SizedBox(height: 10),
+                  ],
+                ],
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+            child: PomeloPrimaryButton(
+              icon: Icons.add_rounded,
+              label: s.importProfileAction,
+              onTap: () =>
+                  ProfilesPage.openImportSubscriptionSheet(context, ref),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -410,8 +493,8 @@ class _ProfilesPageState extends ConsumerState<ProfilesPage> {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
             final bottomInset = MediaQuery.of(ctx).viewInsets.bottom;
-            return PomeloGlassSheet(
-              padding: EdgeInsets.fromLTRB(18, 12, 18, 24 + bottomInset),
+            return PomeloSheet(
+              padding: EdgeInsets.fromLTRB(20, 12, 20, 24 + bottomInset),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -427,7 +510,7 @@ class _ProfilesPageState extends ConsumerState<ProfilesPage> {
                           color: c.textPrimary,
                         ),
                       ),
-                      _SheetCloseButton(onTap: () => Navigator.pop(ctx)),
+                      PomeloCloseButton(onTap: () => Navigator.pop(ctx)),
                     ],
                   ),
                   const SizedBox(height: 14),
@@ -442,9 +525,12 @@ class _ProfilesPageState extends ConsumerState<ProfilesPage> {
                       ),
                     ),
                   ),
-                  _StyledInput(
+                  TextField(
                     controller: nameCtrl,
-                    hint: s.profileNameInputHint,
+                    style: TextStyle(fontSize: 13.5, color: c.textPrimary),
+                    decoration: InputDecoration(
+                      hintText: s.profileNameInputHint,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   Padding(
@@ -458,10 +544,11 @@ class _ProfilesPageState extends ConsumerState<ProfilesPage> {
                       ),
                     ),
                   ),
-                  _StyledInput(
+                  TextField(
                     controller: urlCtrl,
-                    hint: s.subUrlInputHint,
                     keyboardType: TextInputType.url,
+                    style: TextStyle(fontSize: 13.5, color: c.textPrimary),
+                    decoration: InputDecoration(hintText: s.subUrlInputHint),
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -496,15 +583,19 @@ class _ProfilesPageState extends ConsumerState<ProfilesPage> {
                             foregroundColor: c.textPrimary,
                             padding: const EdgeInsets.symmetric(vertical: 9),
                             onTap: () async {
-                              final scanned = await Navigator.of(ctx).push<String>(
-                                MaterialPageRoute(
-                                  builder: (_) => const QrScannerPage(),
-                                ),
-                              );
+                              final scanned = await Navigator.of(ctx)
+                                  .push<String>(
+                                    MaterialPageRoute(
+                                      builder: (_) => const QrScannerPage(),
+                                    ),
+                                  );
                               if (scanned != null && scanned.isNotEmpty) {
                                 urlCtrl.text = scanned;
                                 if (context.mounted) {
-                                  PomeloToast.show(context, s.recognizedNewLink);
+                                  PomeloToast.show(
+                                    context,
+                                    s.recognizedNewLink,
+                                  );
                                 }
                               }
                             },
@@ -549,74 +640,57 @@ class _ProfilesPageState extends ConsumerState<ProfilesPage> {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: c.accentPrimary,
-                        foregroundColor: c.onAccentPrimary,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      onPressed: saving
-                          ? null
-                          : () async {
-                              final newName = nameCtrl.text.trim();
-                              final newUrl = urlCtrl.text.trim();
-                              if (newName.isEmpty) {
-                                PomeloToast.show(context, s.nameCannotBeEmpty);
-                                return;
-                              }
-                              setSheetState(() => saving = true);
-                              final urlChanged =
-                                  newUrl.isNotEmpty && newUrl != (profile.url ?? '');
-                              try {
+                  PomeloPrimaryButton(
+                    label: saving ? s.saving : s.saveChanges,
+                    onTap: saving
+                        ? null
+                        : () async {
+                            final newName = nameCtrl.text.trim();
+                            final newUrl = urlCtrl.text.trim();
+                            if (newName.isEmpty) {
+                              PomeloToast.show(context, s.nameCannotBeEmpty);
+                              return;
+                            }
+                            setSheetState(() => saving = true);
+                            final urlChanged =
+                                newUrl.isNotEmpty &&
+                                newUrl != (profile.url ?? '');
+                            try {
+                              await ref
+                                  .read(profilesProvider.notifier)
+                                  .updateProfileMetadata(
+                                    id: profile.id,
+                                    name: newName,
+                                    url: newUrl,
+                                    autoUpdateIntervalHours: selectedInterval,
+                                    updateInterval: true,
+                                  );
+                              if (urlChanged) {
                                 await ref
                                     .read(profilesProvider.notifier)
-                                    .updateProfileMetadata(
-                                      id: profile.id,
-                                      name: newName,
-                                      url: newUrl,
-                                      autoUpdateIntervalHours: selectedInterval,
-                                      updateInterval: true,
-                                    );
-                                if (urlChanged) {
+                                    .refreshProfile(profile.id);
+                                if (isActive) {
                                   await ref
-                                      .read(profilesProvider.notifier)
-                                      .refreshProfile(profile.id);
-                                  if (isActive) {
-                                    await ref
-                                        .read(pomeloControllerProvider.notifier)
-                                        .reloadActiveProfile();
-                                  }
-                                }
-                                if (ctx.mounted) Navigator.pop(ctx);
-                                if (context.mounted) {
-                                  PomeloToast.show(
-                                    context,
-                                    urlChanged
-                                        ? s.savedAndSynced
-                                        : s.savedProfileInfo,
-                                  );
-                                }
-                              } catch (e) {
-                                setSheetState(() => saving = false);
-                                if (context.mounted) {
-                                  PomeloToast.show(context, '$e');
+                                      .read(pomeloControllerProvider.notifier)
+                                      .reloadActiveProfile();
                                 }
                               }
-                            },
-                      child: Text(
-                        saving ? s.saving : s.saveChanges,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
+                              if (ctx.mounted) Navigator.pop(ctx);
+                              if (context.mounted) {
+                                PomeloToast.show(
+                                  context,
+                                  urlChanged
+                                      ? s.savedAndSynced
+                                      : s.savedProfileInfo,
+                                );
+                              }
+                            } catch (e) {
+                              setSheetState(() => saving = false);
+                              if (context.mounted) {
+                                PomeloToast.show(context, '$e');
+                              }
+                            }
+                          },
                   ),
                 ],
               ),
@@ -649,9 +723,9 @@ class _ProfilesPageState extends ConsumerState<ProfilesPage> {
       backgroundColor: Colors.transparent,
       builder: (ctx) {
         final c = ctx.pomelo;
-        return PomeloGlassSheet(
+        return PomeloSheet(
           height: MediaQuery.of(ctx).size.height * 0.78,
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
           child: Column(
             children: [
               Row(
@@ -681,18 +755,17 @@ class _ProfilesPageState extends ConsumerState<ProfilesPage> {
                       },
                     ),
                   ),
-                  _SheetCloseButton(onTap: () => Navigator.pop(ctx)),
+                  PomeloCloseButton(onTap: () => Navigator.pop(ctx)),
                 ],
               ),
               const SizedBox(height: 12),
               Expanded(
                 child: Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: c.bgCard,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: c.borderSubtle),
+                    color: c.bgCardSoft,
+                    borderRadius: BorderRadius.circular(16),
                   ),
                   child: SingleChildScrollView(
                     child: SelectableText(
@@ -714,82 +787,276 @@ class _ProfilesPageState extends ConsumerState<ProfilesPage> {
   }
 }
 
-class _SheetCloseButton extends StatelessWidget {
-  const _SheetCloseButton({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.pomelo;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 28,
-        height: 28,
-        decoration: BoxDecoration(
-          color: c.bgCardSoft,
-          shape: BoxShape.circle,
-        ),
-        alignment: Alignment.center,
-        child: Icon(
-          Icons.close_rounded,
-          size: 16,
-          color: c.textSecondary,
-        ),
-      ),
-    );
-  }
-}
-
-class _StyledInput extends StatelessWidget {
-  const _StyledInput({
-    required this.controller,
-    required this.hint,
-    this.keyboardType,
-    this.minLines = 1,
-    this.maxLines = 1,
+class _ActiveProfileHeroCard extends StatelessWidget {
+  const _ActiveProfileHeroCard({
+    required this.profile,
+    required this.isRefreshing,
+    required this.strings,
+    required this.onRefresh,
+    required this.onEdit,
+    required this.onViewYaml,
+    required this.onDelete,
   });
 
-  final TextEditingController controller;
-  final String hint;
-  final TextInputType? keyboardType;
-  final int minLines;
-  final int maxLines;
+  final Profile profile;
+  final bool isRefreshing;
+  final AppStrings strings;
+  final VoidCallback onRefresh;
+  final VoidCallback onEdit;
+  final VoidCallback onViewYaml;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
     final c = context.pomelo;
-    return TextField(
-      controller: controller,
-      keyboardType: keyboardType,
-      minLines: minLines,
-      maxLines: maxLines,
-      style: TextStyle(fontSize: 13, color: c.textPrimary),
-      decoration: InputDecoration(
-        hintText: hint,
-        hintStyle: TextStyle(fontSize: 13, color: c.textMuted),
-        filled: true,
-        fillColor: c.bgCard,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: c.borderSubtle),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: c.accentPrimary, width: 1.5),
-        ),
+    final info = profile.userInfo;
+    final hasQuota = info != null && info.totalBytes > 0;
+    final ratio = hasQuota ? info.usedRatio.clamp(0.0, 1.0) : 0.0;
+    final pct = (ratio * 100).round();
+    final isWarning = info?.isExpired == true || (hasQuota && ratio >= 0.9);
+    final expireText = info?.expireAt != null
+        ? '${info!.expireAt!.year}-${info.expireAt!.month.toString().padLeft(2, '0')}-${info.expireAt!.day.toString().padLeft(2, '0')}'
+        : strings.longTermValid;
+
+    return PomeloCard(
+      borderRadius: 24,
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              PomeloLeadingIcon(
+                icon: Icons.cloud_done_rounded,
+                size: 44,
+                iconSize: 22,
+                color: c.accentMintDark,
+                backgroundColor: c.accentMintBg,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      profile.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: c.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        _StatusBadge(
+                          label: strings.inUseBadge,
+                          color: c.accentMintDark,
+                          backgroundColor: c.accentMintBg,
+                        ),
+                        if (info?.isExpired == true)
+                          _StatusBadge(
+                            label: strings.expiredBadge,
+                            color: c.accentCoral,
+                            backgroundColor: c.accentCoralBg,
+                          )
+                        else if (hasQuota && ratio >= 0.9)
+                          _StatusBadge(
+                            label: strings.quotaLowBadge,
+                            color: c.accentCoral,
+                            backgroundColor: c.accentCoralBg,
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              _ProfileOverflowMenu(
+                strings: strings,
+                onEdit: onEdit,
+                onViewYaml: onViewYaml,
+                onConfirmDelete: () =>
+                    _confirmDeleteSheet(context, profile, strings, onDelete),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: c.bgCardSoft,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        hasQuota
+                            ? strings.usedQuota(
+                                formatBytes(info.usedBytes),
+                                formatBytes(info.totalBytes),
+                              )
+                            : strings.quotaUnknown,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: c.textSecondary,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                    if (hasQuota)
+                      Text(
+                        '$pct%',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: isWarning ? c.accentCoral : c.textPrimary,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: Container(
+                    height: 8,
+                    width: double.infinity,
+                    color: c.bgCard,
+                    child: FractionallySizedBox(
+                      alignment: Alignment.centerLeft,
+                      widthFactor: hasQuota ? ratio.clamp(0.03, 1.0) : 0.0,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          gradient: LinearGradient(
+                            colors: isWarning
+                                ? [c.accentYellow, c.accentCoral]
+                                : [c.accentMint, c.accentPrimary],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          PomeloInfoRow(
+            icon: Icons.dns_outlined,
+            label: strings.nodesCountLabel,
+            value: '${profile.nodeCount}',
+          ),
+          Divider(
+            height: 1,
+            thickness: 0.8,
+            indent: 14,
+            endIndent: 14,
+            color: c.separator,
+          ),
+          PomeloInfoRow(
+            icon: Icons.event_outlined,
+            label: strings.expiresLabel,
+            value: expireText,
+          ),
+          Divider(
+            height: 1,
+            thickness: 0.8,
+            indent: 14,
+            endIndent: 14,
+            color: c.separator,
+          ),
+          PomeloInfoRow(
+            icon: Icons.schedule_rounded,
+            label: strings.updatedLabel,
+            value: strings.relativeTime(profile.updatedAt),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: Material(
+                  color: c.accentPrimaryBg,
+                  borderRadius: BorderRadius.circular(999),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: isRefreshing ? null : onRefresh,
+                    child: SizedBox(
+                      height: 40,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (isRefreshing)
+                            SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: c.accentPrimaryText,
+                              ),
+                            )
+                          else
+                            Icon(
+                              Icons.refresh_rounded,
+                              size: 16,
+                              color: c.accentPrimaryText,
+                            ),
+                          const SizedBox(width: 6),
+                          Text(
+                            isRefreshing ? strings.updating : strings.updateBtn,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: c.accentPrimaryText,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: _SoftActionPill(
+                  icon: Icons.edit_outlined,
+                  label: strings.editBtnShort,
+                  onTap: onEdit,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: _SoftActionPill(
+                  icon: Icons.code_rounded,
+                  label: strings.yamlBtnShort,
+                  onTap: onViewYaml,
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
 }
 
-class _ProfileCard extends StatelessWidget {
-  const _ProfileCard({
+class _CompactProfileCard extends StatelessWidget {
+  const _CompactProfileCard({
     required this.profile,
-    required this.isActive,
     required this.isRefreshing,
     required this.strings,
     required this.onSelect,
@@ -800,7 +1067,6 @@ class _ProfileCard extends StatelessWidget {
   });
 
   final Profile profile;
-  final bool isActive;
   final bool isRefreshing;
   final AppStrings strings;
   final VoidCallback onSelect;
@@ -813,344 +1079,292 @@ class _ProfileCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.pomelo;
     final info = profile.userInfo;
-    final ratio = info?.usedRatio ?? 0.0;
     final expireText = info?.expireAt != null
         ? '${info!.expireAt!.year}-${info.expireAt!.month.toString().padLeft(2, '0')}-${info.expireAt!.day.toString().padLeft(2, '0')}'
         : strings.longTermValid;
 
     return PomeloCard(
       onTap: onSelect,
-      borderWidth: isActive ? 1.4 : 0.9,
-      borderColor: isActive ? c.accentPrimary : null,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      borderRadius: 18,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      child: Row(
         children: [
-          Row(
-            children: [
-              Container(
-                width: 16,
-                height: 16,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: isActive ? c.accentPrimary : c.textMuted,
-                    width: 2,
-                  ),
-                ),
-                child: isActive
-                    ? Center(
-                        child: Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: c.accentPrimary,
-                          ),
-                        ),
-                      )
-                    : null,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
+          PomeloLeadingIcon(
+            icon: Icons.description_outlined,
+            size: 38,
+            iconSize: 19,
+            color: c.textSecondary,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
                   profile.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 16,
+                    fontSize: 14.5,
                     fontWeight: FontWeight.w700,
                     color: c.textPrimary,
                   ),
                 ),
-              ),
-              if (info?.isExpired == true)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: c.accentCoralBg,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      strings.expiredBadge,
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        color: c.accentCoral,
-                      ),
-                    ),
-                  ),
-                )
-              else if (info != null && info.totalBytes > 0 && ratio >= 0.9)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: c.accentCoralBg,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      strings.quotaLowBadge,
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        color: c.accentCoral,
-                      ),
-                    ),
-                  ),
+                const SizedBox(height: 3),
+                Text(
+                  strings.expireAndNodes(expireText, profile.nodeCount),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11.5, color: c.textSecondary),
                 ),
-              if (isActive)
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: c.accentMintBg,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    strings.inUseBadge,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: c.accentMintDark,
-                    ),
-                  ),
-                ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                strings.updatedAt(strings.relativeTime(profile.updatedAt)),
-                style: TextStyle(fontSize: 12, color: c.textSecondary),
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: isRefreshing ? null : onRefresh,
-                      borderRadius: BorderRadius.circular(999),
-                      child: Container(
-                        height: 30,
-                        padding: const EdgeInsets.symmetric(horizontal: 11),
-                        decoration: BoxDecoration(
-                          color: c.accentPrimaryBg,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (isRefreshing)
-                              SizedBox(
-                                width: 12,
-                                height: 12,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 1.8,
-                                  color: c.accentPrimaryText,
-                                ),
-                              )
-                            else
-                              Icon(
-                                Icons.refresh_rounded,
-                                size: 14,
-                                color: c.accentPrimaryText,
-                              ),
-                            const SizedBox(width: 4),
-                            Text(
-                              isRefreshing ? strings.updating : strings.updateBtn,
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                color: c.accentPrimaryText,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    width: 30,
-                    height: 30,
-                    child: PopupMenuButton<String>(
-                      padding: EdgeInsets.zero,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      color: c.bgCard,
-                      onSelected: (value) {
-                        if (value == 'edit') onEdit();
-                        if (value == 'yaml') onViewYaml();
-                        if (value == 'delete') _confirmDelete(context);
-                      },
-                      itemBuilder: (context) => [
-                        PopupMenuItem(
-                          value: 'edit',
-                          child: Text(strings.menuEdit),
-                        ),
-                        PopupMenuItem(
-                          value: 'yaml',
-                          child: Text(strings.menuViewYaml),
-                        ),
-                        PopupMenuItem(
-                          value: 'delete',
-                          child: Text(
-                            strings.menuDelete,
-                            style: TextStyle(color: c.accentCoral),
+          const SizedBox(width: 8),
+          Material(
+            color: c.accentPrimaryBg,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: isRefreshing ? null : onRefresh,
+              child: SizedBox(
+                width: 32,
+                height: 32,
+                child: isRefreshing
+                    ? Center(
+                        child: SizedBox(
+                          width: 13,
+                          height: 13,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 1.8,
+                            color: c.accentPrimaryText,
                           ),
                         ),
-                      ],
-                      child: Container(
-                        width: 30,
-                        height: 30,
-                        decoration: BoxDecoration(
-                          color: c.bgCardSoft,
-                          shape: BoxShape.circle,
-                        ),
-                        alignment: Alignment.center,
-                        child: Icon(
-                          Icons.more_horiz_rounded,
-                          size: 17,
-                          color: c.textSecondary,
-                        ),
+                      )
+                    : Icon(
+                        Icons.refresh_rounded,
+                        size: 16,
+                        color: c.accentPrimaryText,
                       ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: Container(
-              height: 7,
-              width: double.infinity,
-              color: c.bgCardSoft,
-              child: FractionallySizedBox(
-                alignment: Alignment.centerLeft,
-                widthFactor: ratio.clamp(0.02, 1.0),
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: (info?.isExpired == true || ratio >= 0.9)
-                          ? [c.accentYellow, c.accentCoral]
-                          : [c.accentMint, c.accentPrimary],
-                    ),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
               ),
             ),
           ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                info != null && info.totalBytes > 0
-                    ? strings.usedQuota(
-                        formatBytes(info.usedBytes),
-                        formatBytes(info.totalBytes),
-                      )
-                    : strings.quotaUnknown,
-                style: TextStyle(fontSize: 11, color: c.textSecondary),
-              ),
-              Text(
-                strings.expireAndNodes(expireText, profile.nodeCount),
-                style: TextStyle(fontSize: 11, color: c.textSecondary),
-              ),
-            ],
+          const SizedBox(width: 6),
+          _ProfileOverflowMenu(
+            strings: strings,
+            onEdit: onEdit,
+            onViewYaml: onViewYaml,
+            onConfirmDelete: () =>
+                _confirmDeleteSheet(context, profile, strings, onDelete),
           ),
         ],
       ),
     );
   }
+}
 
-  void _confirmDelete(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        final c = ctx.pomelo;
-        return PomeloGlassSheet(
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+class _SoftActionPill extends StatelessWidget {
+  const _SoftActionPill({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pomelo;
+    return Material(
+      color: c.bgCardSoft,
+      borderRadius: BorderRadius.circular(999),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox(
+          height: 40,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
+              Icon(icon, size: 15, color: c.textSecondary),
+              const SizedBox(width: 4),
               Text(
-                strings.deleteSheetTitle,
+                label,
                 style: TextStyle(
-                  fontSize: 17,
+                  fontSize: 12.5,
                   fontWeight: FontWeight.w700,
                   color: c.textPrimary,
                 ),
               ),
-              const SizedBox(height: 8),
-              Text(
-                strings.deleteSheetBody(profile.name),
-                style: TextStyle(fontSize: 13, color: c.textSecondary),
-              ),
-              const SizedBox(height: 18),
-              Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: c.bgCardSoft,
-                        foregroundColor: c.textPrimary,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      onPressed: () => Navigator.pop(ctx),
-                      child: Text(
-                        strings.cancelBtn,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: c.accentCoral,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        onDelete();
-                      },
-                      child: Text(
-                        strings.confirmDeleteBtn,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
             ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
+}
+
+class _StatusBadge extends StatelessWidget {
+  const _StatusBadge({
+    required this.label,
+    required this.color,
+    required this.backgroundColor,
+  });
+
+  final String label;
+  final Color color;
+  final Color backgroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileOverflowMenu extends StatelessWidget {
+  const _ProfileOverflowMenu({
+    required this.strings,
+    required this.onEdit,
+    required this.onViewYaml,
+    required this.onConfirmDelete,
+  });
+
+  final AppStrings strings;
+  final VoidCallback onEdit;
+  final VoidCallback onViewYaml;
+  final VoidCallback onConfirmDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pomelo;
+    return SizedBox(
+      width: 32,
+      height: 32,
+      child: PopupMenuButton<String>(
+        padding: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        color: c.bgCard,
+        onSelected: (value) {
+          if (value == 'edit') onEdit();
+          if (value == 'yaml') onViewYaml();
+          if (value == 'delete') onConfirmDelete();
+        },
+        itemBuilder: (context) => [
+          PopupMenuItem(value: 'edit', child: Text(strings.menuEdit)),
+          PopupMenuItem(value: 'yaml', child: Text(strings.menuViewYaml)),
+          PopupMenuItem(
+            value: 'delete',
+            child: Text(
+              strings.menuDelete,
+              style: TextStyle(color: c.accentCoral),
+            ),
+          ),
+        ],
+        child: Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: c.bgCardSoft,
+            shape: BoxShape.circle,
+          ),
+          alignment: Alignment.center,
+          child: Icon(
+            Icons.more_horiz_rounded,
+            size: 18,
+            color: c.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+void _confirmDeleteSheet(
+  BuildContext context,
+  Profile profile,
+  AppStrings strings,
+  VoidCallback onDelete,
+) {
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) {
+      final c = ctx.pomelo;
+      return PomeloSheet(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              strings.deleteSheetTitle,
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: c.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              strings.deleteSheetBody(profile.name),
+              style: TextStyle(fontSize: 13, color: c.textSecondary),
+            ),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: c.bgCardSoft,
+                      foregroundColor: c.textPrimary,
+                      elevation: 0,
+                    ),
+                    onPressed: () => Navigator.pop(ctx),
+                    child: Text(
+                      strings.cancelBtn,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: c.accentCoral,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                    ),
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      onDelete();
+                    },
+                    child: Text(
+                      strings.confirmDeleteBtn,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    },
+  );
 }

@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pomelo/core/models/proxy_models.dart';
@@ -60,16 +60,19 @@ void main() {
 
     await tester.tap(find.text('Proxies'));
     await tester.pumpAndSettle();
-    expect(find.text('Connectivity Test'), findsOneWidget);
+    expect(find.text('No profiles or nodes'), findsOneWidget);
+    expect(find.text('Import Profile'), findsOneWidget);
 
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
     expect(find.text('NETWORK & TUNNEL'), findsNothing);
+    expect(find.text('Basic'), findsOneWidget);
+    expect(find.text('Advanced'), findsOneWidget);
     expect(find.text('TUN Virtual NIC'), findsOneWidget);
 
-    await tester.drag(find.byType(Scrollable).last, const Offset(0, -600));
+    await tester.tap(find.text('Advanced'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('About'));
+    await tester.tap(find.widgetWithText(ElevatedButton, 'About'));
     await tester.pumpAndSettle();
     expect(find.text('Pomelo'), findsOneWidget);
     expect(find.text('mihomo v1.19.34'), findsOneWidget);

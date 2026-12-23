@@ -4,30 +4,17 @@ import 'package:flutter/material.dart';
 
 import '../desktop/desktop_theme.dart';
 
-/// Semantic tokens for the Android surface system.
-///
-/// The mobile UI intentionally follows shadcn/ui's visual grammar: zinc
-/// surfaces, restrained radii, 1px borders, and one clear primary action.
-/// The extension keeps the existing names so feature code stays focused on
-/// product state rather than duplicating palette decisions.
 @immutable
 class PomeloColors extends ThemeExtension<PomeloColors> {
   const PomeloColors({
     required this.isDark,
     required this.bgPage,
-    required this.bgPageBottom,
     required this.bgCard,
     required this.bgCardSoft,
     required this.bgCardHover,
-    required this.bgNav,
     required this.bgSheet,
     required this.borderSubtle,
     required this.separator,
-    required this.glassFill,
-    required this.glassFillStrong,
-    required this.glassBorderTop,
-    required this.glassBorderBottom,
-    required this.glassSpecular,
     required this.shadowCard,
     required this.shadowNav,
     required this.textPrimary,
@@ -53,19 +40,12 @@ class PomeloColors extends ThemeExtension<PomeloColors> {
 
   final bool isDark;
   final Color bgPage;
-  final Color bgPageBottom;
   final Color bgCard;
   final Color bgCardSoft;
   final Color bgCardHover;
-  final Color bgNav;
   final Color bgSheet;
   final Color borderSubtle;
   final Color separator;
-  final Color glassFill;
-  final Color glassFillStrong;
-  final Color glassBorderTop;
-  final Color glassBorderBottom;
-  final Color glassSpecular;
   final Color shadowCard;
   final Color shadowNav;
   final Color textPrimary;
@@ -90,99 +70,78 @@ class PomeloColors extends ThemeExtension<PomeloColors> {
 
   static const light = PomeloColors(
     isDark: false,
-    bgPage: Color(0xFFFAFAFA),
-    bgPageBottom: Color(0xFFF4F4F5),
+    bgPage: Color(0xFFF8F9FC),
     bgCard: Color(0xFFFFFFFF),
-    bgCardSoft: Color(0xFFF4F4F5),
-    bgCardHover: Color(0xFFE4E4E7),
-    bgNav: Color(0xF2FFFFFF),
+    bgCardSoft: Color(0xFFF1F2F6),
+    bgCardHover: Color(0xFFE6E8EF),
     bgSheet: Color(0xFFFFFFFF),
-    borderSubtle: Color(0xFFE4E4E7),
-    separator: Color(0xFFE4E4E7),
-    glassFill: Color(0xFFFFFFFF),
-    glassFillStrong: Color(0xFFFFFFFF),
-    glassBorderTop: Color(0xFFFFFFFF),
-    glassBorderBottom: Color(0xFFE4E4E7),
-    glassSpecular: Color(0xFFFFFFFF),
-    shadowCard: Color(0x0A000000),
-    shadowNav: Color(0x14000000),
-    textPrimary: Color(0xFF09090B),
-    textSecondary: Color(0xFF52525B),
-    textMuted: Color(0xFF71717A),
-    accentPrimary: Color(0xFF2563EB),
-    accentPrimaryText: Color(0xFF1D4ED8),
-    accentPrimaryBg: Color(0xFFEFF6FF),
+    borderSubtle: Color(0xFFE8EBF0),
+    separator: Color(0xFFF0F1F5),
+    shadowCard: Color(0x0E101828),
+    shadowNav: Color(0x12101828),
+    textPrimary: Color(0xFF171923),
+    textSecondary: Color(0xFF646B7A),
+    textMuted: Color(0xFF959CAE),
+    accentPrimary: Color(0xFF5B38F5),
+    accentPrimaryText: Color(0xFF4C28E6),
+    accentPrimaryBg: Color(0xFFF1EDFF),
     onAccentPrimary: Color(0xFFFFFFFF),
-    accentMint: Color(0xFF22C55E),
-    accentMintDark: Color(0xFF15803D),
-    accentMintBg: Color(0xFFF0FDF4),
+    accentMint: Color(0xFF12B886),
+    accentMintDark: Color(0xFF0C8F6A),
+    accentMintBg: Color(0xFFE7F8F2),
     accentYellow: Color(0xFFF59E0B),
     accentYellowText: Color(0xFFB45309),
-    accentYellowBg: Color(0xFFFFFBEB),
-    accentBlue: Color(0xFF2563EB),
-    accentBlueBg: Color(0xFFEFF6FF),
-    accentPurple: Color(0xFF9333EA),
-    accentPurpleBg: Color(0xFFFAF5FF),
-    accentCoral: Color(0xFFDC2626),
-    accentCoralBg: Color(0xFFFEF2F2),
+    accentYellowBg: Color(0xFFFFF8E6),
+    accentBlue: Color(0xFF3B82F6),
+    accentBlueBg: Color(0xFFEFF5FF),
+    accentPurple: Color(0xFF7C3AED),
+    accentPurpleBg: Color(0xFFF3EEFF),
+    accentCoral: Color(0xFFEF4444),
+    accentCoralBg: Color(0xFFFEF0F0),
   );
 
   static const dark = PomeloColors(
     isDark: true,
-    bgPage: Color(0xFF09090B),
-    bgPageBottom: Color(0xFF18181B),
-    bgCard: Color(0xFF18181B),
-    bgCardSoft: Color(0xFF27272A),
-    bgCardHover: Color(0xFF3F3F46),
-    bgNav: Color(0xF218181B),
-    bgSheet: Color(0xFF18181B),
-    borderSubtle: Color(0xFF3F3F46),
-    separator: Color(0xFF27272A),
-    glassFill: Color(0xFF18181B),
-    glassFillStrong: Color(0xFF18181B),
-    glassBorderTop: Color(0xFF52525B),
-    glassBorderBottom: Color(0xFF3F3F46),
-    glassSpecular: Color(0xFF52525B),
-    shadowCard: Color(0x33000000),
+    bgPage: Color(0xFF0F1115),
+    bgCard: Color(0xFF181B22),
+    bgCardSoft: Color(0xFF232732),
+    bgCardHover: Color(0xFF2D3240),
+    bgSheet: Color(0xFF181B22),
+    borderSubtle: Color(0xFF2A2F3B),
+    separator: Color(0xFF242833),
+    shadowCard: Color(0x40000000),
     shadowNav: Color(0x66000000),
-    textPrimary: Color(0xFFFFFFFF),
-    textSecondary: Color(0xFFA1A1AA),
-    textMuted: Color(0xFF71717A),
-    accentPrimary: Color(0xFF60A5FA),
-    accentPrimaryText: Color(0xFF93C5FD),
-    accentPrimaryBg: Color(0xFF172554),
+    textPrimary: Color(0xFFF5F6FA),
+    textSecondary: Color(0xFF9AA1B2),
+    textMuted: Color(0xFF6B7285),
+    accentPrimary: Color(0xFF7D61FF),
+    accentPrimaryText: Color(0xFFAD9BFF),
+    accentPrimaryBg: Color(0xFF241C47),
     onAccentPrimary: Color(0xFFFFFFFF),
-    accentMint: Color(0xFF4ADE80),
-    accentMintDark: Color(0xFF86EFAC),
-    accentMintBg: Color(0xFF052E16),
+    accentMint: Color(0xFF20C997),
+    accentMintDark: Color(0xFF5CE0B8),
+    accentMintBg: Color(0xFF0F2D25),
     accentYellow: Color(0xFFFBBF24),
     accentYellowText: Color(0xFFFCD34D),
-    accentYellowBg: Color(0xFF422006),
+    accentYellowBg: Color(0xFF38270A),
     accentBlue: Color(0xFF60A5FA),
-    accentBlueBg: Color(0xFF172554),
-    accentPurple: Color(0xFFC084FC),
-    accentPurpleBg: Color(0xFF3B0764),
+    accentBlueBg: Color(0xFF15284A),
+    accentPurple: Color(0xFFA78BFA),
+    accentPurpleBg: Color(0xFF2A1D4D),
     accentCoral: Color(0xFFF87171),
-    accentCoralBg: Color(0xFF450A0A),
+    accentCoralBg: Color(0xFF3C1618),
   );
 
   @override
   PomeloColors copyWith({
     bool? isDark,
     Color? bgPage,
-    Color? bgPageBottom,
     Color? bgCard,
     Color? bgCardSoft,
     Color? bgCardHover,
-    Color? bgNav,
     Color? bgSheet,
     Color? borderSubtle,
     Color? separator,
-    Color? glassFill,
-    Color? glassFillStrong,
-    Color? glassBorderTop,
-    Color? glassBorderBottom,
-    Color? glassSpecular,
     Color? shadowCard,
     Color? shadowNav,
     Color? textPrimary,
@@ -208,19 +167,12 @@ class PomeloColors extends ThemeExtension<PomeloColors> {
     return PomeloColors(
       isDark: isDark ?? this.isDark,
       bgPage: bgPage ?? this.bgPage,
-      bgPageBottom: bgPageBottom ?? this.bgPageBottom,
       bgCard: bgCard ?? this.bgCard,
       bgCardSoft: bgCardSoft ?? this.bgCardSoft,
       bgCardHover: bgCardHover ?? this.bgCardHover,
-      bgNav: bgNav ?? this.bgNav,
       bgSheet: bgSheet ?? this.bgSheet,
       borderSubtle: borderSubtle ?? this.borderSubtle,
       separator: separator ?? this.separator,
-      glassFill: glassFill ?? this.glassFill,
-      glassFillStrong: glassFillStrong ?? this.glassFillStrong,
-      glassBorderTop: glassBorderTop ?? this.glassBorderTop,
-      glassBorderBottom: glassBorderBottom ?? this.glassBorderBottom,
-      glassSpecular: glassSpecular ?? this.glassSpecular,
       shadowCard: shadowCard ?? this.shadowCard,
       shadowNav: shadowNav ?? this.shadowNav,
       textPrimary: textPrimary ?? this.textPrimary,
@@ -251,23 +203,12 @@ class PomeloColors extends ThemeExtension<PomeloColors> {
     return PomeloColors(
       isDark: t < 0.5 ? isDark : other.isDark,
       bgPage: Color.lerp(bgPage, other.bgPage, t)!,
-      bgPageBottom: Color.lerp(bgPageBottom, other.bgPageBottom, t)!,
       bgCard: Color.lerp(bgCard, other.bgCard, t)!,
       bgCardSoft: Color.lerp(bgCardSoft, other.bgCardSoft, t)!,
       bgCardHover: Color.lerp(bgCardHover, other.bgCardHover, t)!,
-      bgNav: Color.lerp(bgNav, other.bgNav, t)!,
       bgSheet: Color.lerp(bgSheet, other.bgSheet, t)!,
       borderSubtle: Color.lerp(borderSubtle, other.borderSubtle, t)!,
       separator: Color.lerp(separator, other.separator, t)!,
-      glassFill: Color.lerp(glassFill, other.glassFill, t)!,
-      glassFillStrong: Color.lerp(glassFillStrong, other.glassFillStrong, t)!,
-      glassBorderTop: Color.lerp(glassBorderTop, other.glassBorderTop, t)!,
-      glassBorderBottom: Color.lerp(
-        glassBorderBottom,
-        other.glassBorderBottom,
-        t,
-      )!,
-      glassSpecular: Color.lerp(glassSpecular, other.glassSpecular, t)!,
       shadowCard: Color.lerp(shadowCard, other.shadowCard, t)!,
       shadowNav: Color.lerp(shadowNav, other.shadowNav, t)!,
       textPrimary: Color.lerp(textPrimary, other.textPrimary, t)!,
@@ -333,9 +274,9 @@ class PomeloTheme {
               : Typography.material2021(platform: TargetPlatform.windows).black)
         : TextTheme(
             headlineSmall: TextStyle(
-              fontSize: 22,
+              fontSize: 24,
               fontWeight: FontWeight.w700,
-              letterSpacing: -0.3,
+              letterSpacing: -0.4,
               color: colors.textPrimary,
             ),
             titleMedium: TextStyle(
@@ -345,6 +286,11 @@ class PomeloTheme {
             ),
             bodyMedium: TextStyle(fontSize: 14, color: colors.textPrimary),
             bodySmall: TextStyle(fontSize: 12, color: colors.textSecondary),
+            labelLarge: TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w700,
+              color: colors.textPrimary,
+            ),
           );
 
     final resolvedTextTheme = isWindows
@@ -422,8 +368,8 @@ class PomeloTheme {
       highlightColor: isWindows
           ? null
           : (isDark
-                ? Colors.white.withValues(alpha: 0.06)
-                : Colors.black.withValues(alpha: 0.04)),
+                ? Colors.white.withValues(alpha: 0.05)
+                : Colors.black.withValues(alpha: 0.03)),
       textSelectionTheme: isWindows
           ? TextSelectionThemeData(
               cursorColor: desktopPalette.accentPrimary,
@@ -444,42 +390,45 @@ class PomeloTheme {
               elevation: 0,
               margin: EdgeInsets.zero,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: BorderSide(color: colors.borderSubtle),
+                borderRadius: BorderRadius.circular(20),
               ),
             ),
       inputDecorationTheme: isWindows
           ? null
           : InputDecorationTheme(
               filled: true,
-              fillColor: colors.bgCard,
+              fillColor: colors.bgCardSoft,
               contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 12,
+                horizontal: 16,
+                vertical: 13,
               ),
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(color: colors.borderSubtle),
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide.none,
               ),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(color: colors.borderSubtle),
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide.none,
               ),
               focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(14),
                 borderSide: BorderSide(color: colors.accentPrimary, width: 1.5),
               ),
-              hintStyle: TextStyle(color: colors.textMuted),
+              hintStyle: TextStyle(fontSize: 13, color: colors.textMuted),
             ),
       elevatedButtonTheme: isWindows
           ? null
           : ElevatedButtonThemeData(
               style: ElevatedButton.styleFrom(
+                backgroundColor: colors.accentPrimary,
+                foregroundColor: colors.onAccentPrimary,
                 elevation: 0,
-                minimumSize: const Size(0, 42),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+                minimumSize: const Size(0, 48),
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                shape: const StadiumBorder(),
+                textStyle: const TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
@@ -489,9 +438,7 @@ class PomeloTheme {
               style: TextButton.styleFrom(
                 minimumSize: const Size(0, 40),
                 padding: const EdgeInsets.symmetric(horizontal: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
+                shape: const StadiumBorder(),
               ),
             ),
       bottomSheetTheme: isWindows
@@ -499,9 +446,9 @@ class PomeloTheme {
           : BottomSheetThemeData(
               backgroundColor: colors.bgSheet,
               elevation: 0,
-              modalBarrierColor: Colors.black54,
+              modalBarrierColor: Colors.black.withValues(alpha: 0.36),
               shape: const RoundedRectangleBorder(
-                borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
               ),
             ),
       scrollbarTheme: isWindows

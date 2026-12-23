@@ -422,7 +422,7 @@ class _AndroidOtaUpdateDialogState extends ConsumerState<AndroidOtaUpdateDialog>
 
     return PopScope(
       canPop: canDismiss,
-      child: PomeloGlassDialog(
+      child: PomeloDialog(
         title: Text(title),
         content: content,
         actions: actions,
